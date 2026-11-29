@@ -52,11 +52,6 @@ vi.mock('../prismaClient', () => ({
   default: mockPrisma,
 }));
 
-vi.mock('@google/genai', () => ({
-  GoogleGenAI: vi.fn(),
-  Type: { OBJECT: 'OBJECT', STRING: 'STRING' },
-}));
-
 process.env.JWT_SECRET = 'test_super_secret_key_for_vitest_suite_32chars';
 
 import app from '../index';

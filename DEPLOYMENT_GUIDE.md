@@ -38,23 +38,23 @@ git push origin main
 3. Configure the service:
    - **Root Directory**: `backend`
    - **Environment**: `Node`
-   - **Build Command**: `npm install && npx prisma generate && npx prisma migrate deploy`
+   - **Build Command**: `npm install && npx prisma generate && npx prisma db push --accept-data-loss && npm run build`
    - **Start Command**: `npm start`
-4. Expand **Environment Variables** and add the exact keys from your `backend/.env.example`:
-   - `DATABASE_URL` = Neon pooled Postgres connection string
-   - `DIRECT_URL` = Neon direct Postgres connection string
+4. Expand **Environment Variables** and add the exact keys:
+   - `DATABASE_URL` = Neon pooled Postgres connection string (starts with `postgresql://neondb_owner:...@ep-green-tree-...-pooler...neon.tech/neondb?sslmode=require`)
+   - `DIRECT_URL` = Neon direct Postgres connection string (unpooled, used by Prisma)
+   - `DATABASE_URL_UNPOOLED` = Neon direct Postgres connection string
    - `NEON_REALTIME_URL` = Neon Realtime WebSocket URL
    - `NEON_REALTIME_SECRET` = Neon Realtime secret (backend only)
-   - `JWT_SECRET` = A long, random secure string
-   - `SUPABASE_URL` = Your Supabase Project URL
-   - `SUPABASE_SERVICE_ROLE_KEY` = Your Supabase Service Role Key
-   - `SUPABASE_STORAGE_BUCKET` = `bizleap-proofs`
-   - `SUPER_ADMIN_NAME` = "Your Admin Name"
-   - `SUPER_ADMIN_EMAIL` = "admin@yourcompany.com"
-   - `SUPER_ADMIN_PASSWORD` = "A_Secure_Password!"
-   - `SETUP_SECRET` = "A_Secure_Setup_Key"
+   - `JWT_SECRET` = Your secure JWT secret (at least 32 characters)
+   - `SUPER_ADMIN_NAME` = "Parth Admin"
+   - `SUPER_ADMIN_EMAIL` = "admin@bizleap.com"
+   - `SUPER_ADMIN_PASSWORD` = "SecurePassword123!"
+   - `SETUP_SECRET` = "bizleap_setup_secret_key_2026"
    - `NODE_ENV` = `production`
-   - `FRONTEND_URL` = Keep this blank for now, you will update it in Step 5.
+   - `FRONTEND_URL` = Your Vercel frontend URL (e.g., `https://biztask.vercel.app` - no trailing slash; any `*.vercel.app` domain is also automatically permitted)
+   - `GEMINI_API_KEY` = Your Gemini API key
+   - `DISABLE_SCHEDULER` = `false`
 5. Click **Create Web Service** and wait for the deployment to finish.
 6. **IMPORTANT**: Copy the live Render URL (e.g., `https://bizleap-backend.onrender.com`).
 

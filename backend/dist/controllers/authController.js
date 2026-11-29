@@ -58,10 +58,11 @@ const login = async (req, res) => {
                 req
             }).catch(err => console.error('Failed to create activity log:', err));
             const token = generateToken(user.id, user.tokenVersion ?? 0);
+            const isProduction = process.env.NODE_ENV === 'production';
             res.cookie('token', token, {
                 httpOnly: true,
-                secure: process.env.NODE_ENV === 'production',
-                sameSite: 'strict',
+                secure: isProduction,
+                sameSite: isProduction ? 'none' : 'lax',
                 maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
             });
             res.json({
@@ -81,8 +82,15 @@ const login = async (req, res) => {
         }
     }
     catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Server error' });
+        console.error('[AUTH_LOGIN_ERROR]', {
+            message: error?.message,
+            code: error?.code,
+            stack: error?.stack,
+        });
+        res.status(500).json({
+            message: 'Server error',
+            error: process.env.NODE_ENV === 'production' ? undefined : error?.message
+        });
     }
 };
 exports.login = login;
@@ -109,10 +117,11 @@ const setup = async (req, res) => {
             },
         });
         const token = generateToken(user.id, user.tokenVersion ?? 0);
+        const isProduction = process.env.NODE_ENV === 'production';
         res.cookie('token', token, {
             httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
+            secure: isProduction,
+            sameSite: isProduction ? 'none' : 'lax',
             maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
         });
         res.status(201).json({
@@ -301,10 +310,11 @@ const googleAuth = async (req, res) => {
             req,
         }).catch(err => console.error('Failed to create activity log:', err));
         const token = generateToken(user.id, user.tokenVersion ?? 0);
+        const isProduction = process.env.NODE_ENV === 'production';
         res.cookie('token', token, {
             httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
+            secure: isProduction,
+            sameSite: isProduction ? 'none' : 'lax',
             maxAge: 30 * 24 * 60 * 60 * 1000,
         });
         res.json({

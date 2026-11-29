@@ -40,11 +40,32 @@ const app = (0, express_1.default)();
 const prismaClient_1 = __importDefault(require("./prismaClient"));
 const PORT = process.env.PORT || 5000;
 const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-app.use((0, helmet_1.default)());
+const allowedOrigins = frontendUrl
+    .split(',')
+    .map(url => url.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+app.use((0, helmet_1.default)({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 app.use((0, cors_1.default)({
-    origin: process.env.NODE_ENV === 'production'
-        ? frontendUrl.split(',').map(origin => origin.trim())
-        : true,
+    origin: (origin, callback) => {
+        if (!origin)
+            return callback(null, true);
+        if (process.env.NODE_ENV !== 'production')
+            return callback(null, true);
+        const cleanOrigin = origin.replace(/\/+$/, '');
+        const isAllowed = allowedOrigins.includes(cleanOrigin) ||
+            cleanOrigin.endsWith('.vercel.app') ||
+            cleanOrigin.includes('localhost') ||
+            cleanOrigin.includes('127.0.0.1');
+        if (isAllowed) {
+            callback(null, true);
+        }
+        else {
+            console.warn(`[CORS] Blocked request from origin: ${origin}. Configured origins: ${allowedOrigins.join(', ')}`);
+            callback(null, false);
+        }
+    },
     credentials: true
 }));
 app.use(express_1.default.json({ limit: '1mb' }));
@@ -103,8 +124,27 @@ app.use('/api/finance', financeRoutes_1.default);
 app.use('/api/attendance', attendanceRoutes_1.default);
 app.use('/api/portal', portalRoutes_1.default);
 app.use('/api/neon', neonRoutes_1.default);
-// Other routes will be added later
+// Global error handler
+app.use((err, req, res, _next) => {
+    console.error('[UNHANDLED_SERVER_ERROR]', {
+        method: req.method,
+        path: req.originalUrl || req.url,
+        error: err?.message || err,
+        stack: err?.stack,
+    });
+    const statusCode = typeof err.statusCode === 'number' ? err.statusCode : 500;
+    res.status(statusCode).json({
+        message: err?.message || 'Server error',
+        ...(process.env.NODE_ENV !== 'production' ? { stack: err?.stack } : {})
+    });
+});
 if (process.env.NODE_ENV !== 'test' && (process.env.NODE_ENV !== 'production' || !process.env.VERCEL)) {
+    if (!process.env.DATABASE_URL) {
+        console.error('[STARTUP_WARNING] DATABASE_URL is not set in environment variables!');
+    }
+    if (!process.env.JWT_SECRET) {
+        console.error('[STARTUP_WARNING] JWT_SECRET is not set in environment variables!');
+    }
     (0, scheduler_1.startScheduler)();
     app.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);

@@ -67,10 +67,11 @@ export const login = async (req: Request, res: Response) => {
       }).catch(err => console.error('Failed to create activity log:', err));
 
       const token = generateToken(user.id, user.tokenVersion ?? 0);
+      const isProduction = process.env.NODE_ENV === 'production';
       res.cookie('token', token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
+        secure: isProduction,
+        sameSite: isProduction ? 'none' : 'lax',
         maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
       });
 
@@ -88,9 +89,16 @@ export const login = async (req: Request, res: Response) => {
     } else {
       res.status(401).json({ message: 'Invalid email or password' });
     }
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+  } catch (error: any) {
+    console.error('[AUTH_LOGIN_ERROR]', {
+      message: error?.message,
+      code: error?.code,
+      stack: error?.stack,
+    });
+    res.status(500).json({
+      message: 'Server error',
+      error: process.env.NODE_ENV === 'production' ? undefined : error?.message
+    });
   }
 };
 
@@ -121,10 +129,11 @@ export const setup = async (req: Request, res: Response) => {
     });
 
     const token = generateToken(user.id, user.tokenVersion ?? 0);
+    const isProduction = process.env.NODE_ENV === 'production';
     res.cookie('token', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      secure: isProduction,
+      sameSite: isProduction ? 'none' : 'lax',
       maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
     });
 
@@ -335,10 +344,11 @@ export const googleAuth = async (req: Request, res: Response) => {
     }).catch(err => console.error('Failed to create activity log:', err));
 
     const token = generateToken(user.id, user.tokenVersion ?? 0);
+    const isProduction = process.env.NODE_ENV === 'production';
     res.cookie('token', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      secure: isProduction,
+      sameSite: isProduction ? 'none' : 'lax',
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
 

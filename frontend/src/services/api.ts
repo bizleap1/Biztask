@@ -1,7 +1,16 @@
 import axios from 'axios';
 
+const getBaseUrl = () => {
+  let url = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  if (!url) {
+    return 'http://localhost:5000/api';
+  }
+  url = url.replace(/\/+$/, '');
+  return url.endsWith('/api') ? url : `${url}/api`;
+};
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: getBaseUrl(),
   withCredentials: true,
 });
 

@@ -6,27 +6,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 process.env.JWT_SECRET = 'test_super_secret_key_for_vitest_suite_32chars';
 
-vi.mock('@google/genai', () => ({
-  GoogleGenAI: vi.fn().mockImplementation(() => ({
-    models: {
-      generateContent: vi.fn().mockResolvedValue({
-        text: JSON.stringify([
-          {
-            date: '2027-01-10',
-            platform: 'Instagram',
-            type: 'Reel',
-            topic: 'New Year Tips',
-            content: 'Tips for growing your business in the new year',
-            objective: 'Brand Awareness',
-            visualIdea: 'Quick cuts video'
-          }
-        ])
-      })
-    }
-  })),
-  Type: { OBJECT: 'OBJECT', STRING: 'STRING', ARRAY: 'ARRAY' }
-}));
-
 import request from 'supertest';
 import app from '../index';
 import jwt from 'jsonwebtoken';
@@ -81,9 +60,14 @@ const mockPrisma = prisma as unknown as {
 const SECRET = process.env.JWT_SECRET || 'test-secret';
 const adminToken = jwt.sign({ id: 1, role: 'SuperAdmin', tokenVersion: 0 }, SECRET);
 const empToken = jwt.sign({ id: 2, role: 'Employee', tokenVersion: 0 }, SECRET);
+const originalGeminiApiKey = process.env.GEMINI_API_KEY;
 
 beforeEach(() => { vi.clearAllMocks(); });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  if (originalGeminiApiKey === undefined) delete process.env.GEMINI_API_KEY;
+  else process.env.GEMINI_API_KEY = originalGeminiApiKey;
+});
 
 describe('Sprint 12 — Content Calendar AI', () => {
   // T12-01: List calendars
@@ -255,5 +239,48 @@ describe('Sprint 12 — Content Calendar AI', () => {
   it('T12-10: unauthenticated request returns 401', async () => {
     const res = await request(app).get('/api/content-calendars');
     expect(res.status).toBe(401);
+  });
+
+  it('T12-11: generates and validates calendar items through Gemini REST', async () => {
+    process.env.GEMINI_API_KEY = 'test-gemini-api-key';
+    mockPrisma.contentCalendar.findFirst.mockResolvedValue({
+      id: 1,
+      month: 1,
+      year: 2027,
+      client: { name: 'Acme', companyName: null }
+    });
+    mockPrisma.contentItem.create.mockResolvedValue({
+      id: 11,
+      topic: 'New Year Tips',
+      aiGenerated: true
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify([{
+              date: '2027-01-10',
+              platform: 'Instagram',
+              type: 'Reel',
+              topic: 'New Year Tips',
+              content: 'Tips for growing your business',
+              objective: 'Brand Awareness',
+              visualIdea: 'Quick cuts video'
+            }])
+          }]
+        }
+      }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    const res = await request(app)
+      .post('/api/content-calendars/1/generate')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ numPosts: 1, platforms: ['Instagram'], promotionDetails: 'New year' });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('generativelanguage.googleapis.com');
+    expect(res.status).toBe(201);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].aiGenerated).toBe(true);
   });
 });
