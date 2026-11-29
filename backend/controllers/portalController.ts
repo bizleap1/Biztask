@@ -2,9 +2,13 @@ import { Response } from 'express';
 import prisma from '../prismaClient';
 import { AuthRequest } from '../middleware/authMiddleware';
 
-const getMembershipClientIds = async (userId: number) => {
+const getMembershipClientIds = async (userId: number, organizationId: number) => {
   const memberships = await prisma.clientMembership.findMany({
-    where: { userId, isRevoked: false },
+    where: {
+      userId,
+      isRevoked: false,
+      client: { organizationId }
+    },
     select: { clientId: true }
   });
   return memberships.map(member => member.clientId);
@@ -12,7 +16,7 @@ const getMembershipClientIds = async (userId: number) => {
 
 export const getPortalOverview = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     if (clientIds.length === 0) return res.status(403).json({ message: 'No active client account membership' });
     const clients = await prisma.client.findMany({
       where: { id: { in: clientIds }, isActive: true },
@@ -31,7 +35,7 @@ export const getPortalOverview = async (req: AuthRequest, res: Response) => {
 
 export const getPortalTasks = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     if (clientIds.length === 0) return res.status(403).json({ message: 'No active client account membership' });
     const tasks = await prisma.task.findMany({
       where: {
@@ -54,7 +58,7 @@ export const getPortalTasks = async (req: AuthRequest, res: Response) => {
 
 export const getPortalTaskById = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     const id = Number(req.params.id);
     const task = await prisma.task.findFirst({
       where: { id, isDeleted: false, clientVisible: true, clientId: { in: clientIds } },
@@ -73,7 +77,7 @@ export const getPortalTaskById = async (req: AuthRequest, res: Response) => {
 
 export const approvePortalTask = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     const id = Number(req.params.id);
     const status = req.body.status;
     if (!['Approved', 'Rejected'].includes(status)) return res.status(400).json({ message: 'Status must be Approved or Rejected' });
@@ -89,7 +93,7 @@ export const approvePortalTask = async (req: AuthRequest, res: Response) => {
 
 export const getPortalInvoices = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     const invoices = await prisma.invoice.findMany({
       where: { clientId: { in: clientIds }, status: { in: ['Issued', 'PartiallyPaid', 'Paid', 'Overdue'] } },
       include: { items: true, receipts: true },
@@ -104,7 +108,7 @@ export const getPortalInvoices = async (req: AuthRequest, res: Response) => {
 
 export const getPortalReports = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     const reports = await prisma.portalReport.findMany({
       where: { clientId: { in: clientIds }, status: 'Published' },
       orderBy: [{ reportingYear: 'desc' }, { reportingMonth: 'desc' }]
@@ -118,7 +122,7 @@ export const getPortalReports = async (req: AuthRequest, res: Response) => {
 
 export const createPortalRequest = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     const clientId = Number(req.body.clientId);
     if (!clientIds.includes(clientId)) return res.status(403).json({ message: 'Not authorized for this client account' });
     const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
@@ -136,7 +140,7 @@ export const createPortalRequest = async (req: AuthRequest, res: Response) => {
 
 export const getPortalRequests = async (req: AuthRequest, res: Response) => {
   try {
-    const clientIds = await getMembershipClientIds(req.user!.id);
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     const requests = await prisma.clientRequest.findMany({
       where: { clientId: { in: clientIds } },
       orderBy: { createdAt: 'desc' }
@@ -151,7 +155,9 @@ export const getPortalRequests = async (req: AuthRequest, res: Response) => {
 export const convertPortalRequest = async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
-    const request = await prisma.clientRequest.findUnique({ where: { id } });
+    const request = await prisma.clientRequest.findFirst({
+      where: { id, client: { organizationId: req.user!.organizationId } }
+    });
     if (!request) return res.status(404).json({ message: 'Client request not found' });
     if (request.status === 'Converted') return res.status(409).json({ message: 'Request already converted' });
     const departmentId = Number(req.body.departmentId);
@@ -159,6 +165,7 @@ export const convertPortalRequest = async (req: AuthRequest, res: Response) => {
     const task = await prisma.task.create({
       data: {
         title: request.title,
+        organizationId: req.user!.organizationId,
         description: request.description,
         category: 'Client Request',
         departmentId,

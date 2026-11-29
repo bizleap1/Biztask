@@ -31,7 +31,10 @@ const activitySchema = z.object({
 
 export const getLeads = async (req: AuthRequest, res: Response) => {
   try {
-    const where: any = { isDeleted: false };
+    const where: any = {
+      isDeleted: false,
+      owner: { organizationId: req.user!.organizationId }
+    };
     if (req.query.stage) where.stage = String(req.query.stage);
     if (req.query.ownerId) where.ownerId = Number(req.query.ownerId);
     if (req.user!.role !== 'SuperAdmin' && req.query.all !== 'true') where.ownerId = req.user!.id;
@@ -56,7 +59,7 @@ export const getLeadById = async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
     const lead = await prisma.lead.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, isDeleted: false, owner: { organizationId: req.user!.organizationId } },
       include: {
         owner: { select: { id: true, name: true, email: true } },
         campaign: true,
@@ -77,6 +80,12 @@ export const createLead = async (req: AuthRequest, res: Response) => {
     const parsed = leadSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid lead' });
     const data = parsed.data;
+    const ownerId = data.ownerId || req.user!.id;
+    const owner = await prisma.user.findFirst({
+      where: { id: ownerId, organizationId: req.user!.organizationId, isActive: true },
+      select: { id: true }
+    });
+    if (!owner) return res.status(400).json({ message: 'Lead owner must belong to your organization' });
     const lead = await prisma.lead.create({
       data: {
         name: data.name,
@@ -87,7 +96,7 @@ export const createLead = async (req: AuthRequest, res: Response) => {
         stage: data.stage || 'New',
         dealValue: data.dealValue || 0,
         expectedRevenue: data.expectedRevenue || 0,
-        ownerId: data.ownerId || req.user!.id,
+        ownerId,
         campaignId: data.campaignId ?? null,
         nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
         lostReason: data.lostReason ?? null
@@ -104,7 +113,9 @@ export const createLead = async (req: AuthRequest, res: Response) => {
 export const updateLead = async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
-    const existing = await prisma.lead.findFirst({ where: { id, isDeleted: false } });
+    const existing = await prisma.lead.findFirst({
+      where: { id, isDeleted: false, owner: { organizationId: req.user!.organizationId } }
+    });
     if (!existing) return res.status(404).json({ message: 'Lead not found' });
     if (req.user!.role !== 'SuperAdmin' && existing.ownerId !== req.user!.id) {
       return res.status(403).json({ message: 'Only the lead owner or SuperAdmin can update this lead' });
@@ -112,6 +123,13 @@ export const updateLead = async (req: AuthRequest, res: Response) => {
     const parsed = leadSchema.partial().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid lead' });
     const data = parsed.data;
+    if (data.ownerId !== undefined) {
+      const owner = await prisma.user.findFirst({
+        where: { id: data.ownerId, organizationId: req.user!.organizationId, isActive: true },
+        select: { id: true }
+      });
+      if (!owner) return res.status(400).json({ message: 'Lead owner must belong to your organization' });
+    }
     const lead = await prisma.lead.update({
       where: { id },
       data: {
@@ -140,7 +158,9 @@ export const updateLead = async (req: AuthRequest, res: Response) => {
 export const addLeadActivity = async (req: AuthRequest, res: Response) => {
   try {
     const leadId = Number(req.params.id);
-    const lead = await prisma.lead.findFirst({ where: { id: leadId, isDeleted: false } });
+    const lead = await prisma.lead.findFirst({
+      where: { id: leadId, isDeleted: false, owner: { organizationId: req.user!.organizationId } }
+    });
     if (!lead) return res.status(404).json({ message: 'Lead not found' });
     const parsed = activitySchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid activity' });
@@ -171,7 +191,7 @@ export const convertLead = async (req: AuthRequest, res: Response) => {
   try {
     const leadId = Number(req.params.id);
     const lead = await prisma.lead.findFirst({
-      where: { id: leadId, isDeleted: false },
+      where: { id: leadId, isDeleted: false, owner: { organizationId: req.user!.organizationId } },
       include: { activities: true, deal: true }
     });
     if (!lead) return res.status(404).json({ message: 'Lead not found' });
@@ -182,6 +202,7 @@ export const convertLead = async (req: AuthRequest, res: Response) => {
       const client = await tx.client.create({
         data: {
           name: lead.companyName || lead.name,
+          organizationId: req.user!.organizationId,
           companyName: lead.companyName || null,
           email: lead.email || null,
           phone: lead.phone || null,

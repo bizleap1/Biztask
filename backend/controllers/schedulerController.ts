@@ -224,7 +224,7 @@ export async function runDeadlineCheckJob(): Promise<JobResult> {
 
     // Prefer the task assignee's nested/known manager, otherwise escalate to active managers.
     const managers = await prisma.user.findMany({
-      where: { isActive: true, role: { in: ['SuperAdmin', 'Manager'] } },
+      where: { isActive: true, role: { in: ['SuperAdmin', 'Admin', 'OperationsManager'] } },
       select: { id: true }
     }).catch(() => []);
 
@@ -315,7 +315,7 @@ export async function runInvoiceOverdueJob(): Promise<JobResult> {
   try {
     // Find managers/SuperAdmins to notify about overdue invoices
     const admins = await prisma.user.findMany({
-      where: { isActive: true, role: { in: ['SuperAdmin', 'Manager'] } },
+      where: { isActive: true, role: { in: ['SuperAdmin', 'Admin', 'OperationsManager'] } },
       select: { id: true }
     });
 

@@ -4,6 +4,7 @@ import { Home, CheckSquare, FileText, Settings, LogOut, Users, Activity, Menu, X
 import NotificationBell from './NotificationBell';
 import Logo from './Logo';
 import api from '../services/api';
+import { normalizeRole } from '../utils/roles';
 
 export default function Layout() {
   const navigate = useNavigate();
@@ -12,6 +13,7 @@ export default function Layout() {
   // We'll replace this with real auth state later
   const userStr = sessionStorage.getItem('user');
   const user = JSON.parse(userStr || '{}');
+  const role = normalizeRole(user.role || '');
 
   if (!userStr) {
     return <Navigate to="/login" replace />;
@@ -57,10 +59,12 @@ export default function Layout() {
             };
             return (
               <>
-                <Link to="/dashboard" className={getLinkClass('/dashboard')} onClick={() => setSidebarOpen(false)}>
-                  <Home size={18} /> Dashboard
-                </Link>
-          {(user.role === 'SuperAdmin' || user.role === 'Manager' || user.role === 'TeamLead') && (
+                {role !== 'ClientUser' && (
+                  <Link to="/dashboard" className={getLinkClass('/dashboard')} onClick={() => setSidebarOpen(false)}>
+                    <Home size={18} /> Dashboard
+                  </Link>
+                )}
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'].includes(role)) && (
             <>
               <Link to="/tasks" className={getLinkClass('/tasks')} onClick={() => setSidebarOpen(false)}>
                 <CheckSquare size={18} /> Tasks Overview
@@ -76,12 +80,12 @@ export default function Layout() {
               </Link>
             </>
           )}
-          {(user.role === 'SuperAdmin' || user.role === 'Manager' || user.role === 'MediaEmployee' || user.role === 'Employee') && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'MediaEmployee', 'Employee'].includes(role)) && (
             <Link to="/content-calendar" className={getLinkClass('/content-calendar')} onClick={() => setSidebarOpen(false)}>
               <Calendar size={18} /> Content Calendar
             </Link>
           )}
-          {(user.role === 'Employee' || user.role === 'DevEmployee' || user.role === 'MediaEmployee' || user.role === 'TeamLead') && (
+          {(['Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead', 'ProjectManager'].includes(role)) && (
             <>
               <Link to="/my-tasks" className={getLinkClass('/my-tasks')} onClick={() => setSidebarOpen(false)}>
                 <CheckSquare size={18} /> My Tasks
@@ -94,7 +98,7 @@ export default function Layout() {
               </Link>
             </>
           )}
-          {(user.role === 'SuperAdmin' || user.role === 'Manager') && (
+          {(['SuperAdmin', 'Admin'].includes(role)) && (
             <>
               <Link to="/employees" className={getLinkClass('/employees')} onClick={() => setSidebarOpen(false)}>
                 <Users size={18} /> Employees
@@ -107,40 +111,47 @@ export default function Layout() {
               </Link>
             </>
           )}
-          {(user.role === 'SuperAdmin' || user.role === 'Manager' || user.role === 'Viewer') && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'Viewer'].includes(role)) && (
             <Link to="/activity-logs" className={getLinkClass('/activity-logs')} onClick={() => setSidebarOpen(false)}>
               <Activity size={18} /> Activity Logs
             </Link>
           )}
-          {user.role === 'SuperAdmin' && (
+          {role === 'SuperAdmin' && (
             <Link to="/settings" className={getLinkClass('/settings')} onClick={() => setSidebarOpen(false)}>
               <Settings size={18} /> Settings
             </Link>
           )}
-          {(user.role === 'SuperAdmin' || user.role === 'Manager' || user.role === 'TeamLead' || user.role === 'Employee' || user.role === 'DevEmployee' || user.role === 'MediaEmployee') && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee'].includes(role)) && (
             <Link to="/reminders" className={getLinkClass('/reminders')} onClick={() => setSidebarOpen(false)}>
               <BellRing size={18} /> Reminders
             </Link>
           )}
-          {(user.role === 'SuperAdmin' || user.role === 'Manager' || user.role === 'TeamLead' || user.role === 'Employee') && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'].includes(role)) && (
             <Link to="/clients" className={getLinkClass('/clients')} onClick={() => setSidebarOpen(false)}>
               <Briefcase size={18} /> Clients
             </Link>
           )}
-          {(user.role === 'SuperAdmin' || user.role === 'Manager' || user.role === 'TeamLead' || user.role === 'Employee') && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'].includes(role)) && (
             <Link to="/sales" className={getLinkClass('/sales')} onClick={() => setSidebarOpen(false)}>
               <TrendingUp size={18} /> Sales Pipeline
             </Link>
           )}
-          {(user.role === 'SuperAdmin' || user.role === 'Manager') && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager'].includes(role)) && (
+            <Link to="/projects" className={getLinkClass('/projects')} onClick={() => setSidebarOpen(false)}>
+              <Briefcase size={18} /> Project Teams
+            </Link>
+          )}
+          {(['SuperAdmin', 'Admin'].includes(role)) && (
             <Link to="/finance" className={getLinkClass('/finance')} onClick={() => setSidebarOpen(false)}>
               <WalletCards size={18} /> Finance
             </Link>
           )}
-          <Link to="/attendance" className={getLinkClass('/attendance')} onClick={() => setSidebarOpen(false)}>
-            <Clock size={18} /> Attendance
-          </Link>
-          {user.role === 'ClientUser' && (
+          {role !== 'ClientUser' && (
+            <Link to="/attendance" className={getLinkClass('/attendance')} onClick={() => setSidebarOpen(false)}>
+              <Clock size={18} /> Attendance
+            </Link>
+          )}
+          {role === 'ClientUser' && (
             <Link to="/portal" className={getLinkClass('/portal')} onClick={() => setSidebarOpen(false)}>
               <Briefcase size={18} /> Client Portal
             </Link>
@@ -157,7 +168,7 @@ export default function Layout() {
             </div>
             <div>
               <p className="text-sm font-medium">{user.name || 'User'}</p>
-              <p className="text-xs text-gray-500">{user.role || 'Role'}</p>
+              <p className="text-xs text-gray-500">{role.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Role'}</p>
             </div>
           </div>
           <button 
@@ -176,10 +187,12 @@ export default function Layout() {
             <button className="md:hidden text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]" onClick={() => setSidebarOpen(true)}>
               <Menu size={24} />
             </button>
-            <h2 className="text-lg font-bold text-[var(--color-text-main)] truncate">Operations Portal</h2>
+            <h2 className="text-lg font-bold text-[var(--color-text-main)] truncate">
+              {role === 'ClientUser' ? 'Client Portal' : `${role.replace(/([a-z])([A-Z])/g, '$1 $2')} Portal`}
+            </h2>
           </div>
           <div className="flex items-center gap-4">
-            <NotificationBell />
+              {role !== 'ClientUser' && <NotificationBell />}
           </div>
         </header>
         <div className="flex-1 overflow-y-auto p-4 md:p-8">

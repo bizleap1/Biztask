@@ -337,7 +337,11 @@ export const convertToTask = async (req: AuthRequest, res: Response) => {
     const { assignedToId, departmentId, priority } = req.body;
 
     const item = await prisma.contentItem.findFirst({
-      where: { id: itemId, isDeleted: false },
+      where: {
+        id: itemId,
+        isDeleted: false,
+        calendar: { client: { organizationId: req.user!.organizationId } }
+      },
       include: { calendar: { include: { client: true } } }
     });
 
@@ -350,6 +354,7 @@ export const convertToTask = async (req: AuthRequest, res: Response) => {
     const task = await prisma.task.create({
       data: {
         title: `[Content] ${item.topic}`,
+        organizationId: req.user!.organizationId,
         description: `${item.content}\n\nPlatform: ${item.platform}\nType: ${item.postType}${item.visualIdea ? `\nVisual Idea: ${item.visualIdea}` : ''}${item.hashtags ? `\nHashtags: ${item.hashtags}` : ''}`,
         category: 'Content Calendar',
         priority: priority || 'Medium',

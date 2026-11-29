@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { createActivityLog } from '../utils/activityLogUtils';
 import { createNotification } from '../utils/notificationUtils';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { roleMatches } from '../utils/rbac';
 import { calculateMonthlyReportRate } from '../utils/reportUtils';
 
 import prisma from '../prismaClient';
@@ -69,7 +70,10 @@ export const submitReport = async (req: AuthRequest, res: Response) => {
     });
 
     const admins = await prisma.user.findMany({
-      where: { role: { in: ['SuperAdmin', 'Manager'] } },
+      where: {
+        organizationId: req.user!.organizationId,
+        role: { in: ['SuperAdmin', 'Admin', 'OperationsManager'] }
+      },
       select: { id: true }
     });
 
@@ -99,7 +103,10 @@ export const getAllReports = async (req: AuthRequest, res: Response) => {
     const { employeeId, departmentId, status, startDate, endDate } = req.query;
     const { role, departmentId: userDeptId } = req.user!;
 
-    let whereClause: any = { isDeleted: false };
+    let whereClause: any = {
+      isDeleted: false,
+      user: { organizationId: req.user!.organizationId }
+    };
 
     // Managers and SuperAdmins can see all departments
     if (departmentId) {
@@ -183,7 +190,11 @@ export const getReportById = async (req: AuthRequest, res: Response) => {
     if (isNaN(reportId)) return res.status(400).json({ message: 'Invalid report ID' });
 
     const report = await prisma.dailyReport.findFirst({
-      where: { id: reportId, isDeleted: false },
+      where: {
+        id: reportId,
+        isDeleted: false,
+        user: { organizationId: req.user!.organizationId }
+      },
       include: {
         user: { select: { id: true, name: true, email: true, role: true, designation: true } },
         department: { select: { id: true, name: true } },
@@ -196,7 +207,9 @@ export const getReportById = async (req: AuthRequest, res: Response) => {
     // Authorization
     const { id, role, departmentId } = req.user!;
     if (role === 'Viewer') return res.status(403).json({ message: 'Forbidden' });
-    if (role !== 'SuperAdmin' && role !== 'Manager' && report.userId !== id) return res.status(403).json({ message: 'Forbidden' });
+    if (!roleMatches(role, ['SuperAdmin', 'Admin', 'OperationsManager']) && report.userId !== id) {
+      return res.status(403).json({ message: 'Forbidden' });
+    }
 
     res.json(report);
   } catch (error) {
@@ -211,7 +224,9 @@ export const getReportById = async (req: AuthRequest, res: Response) => {
 export const updateReport = async (req: AuthRequest, res: Response) => {
   try {
     const reportId = Number(req.params.id);
-    const report = await prisma.dailyReport.findUnique({ where: { id: reportId } });
+    const report = await prisma.dailyReport.findFirst({
+      where: { id: reportId, user: { organizationId: req.user!.organizationId } }
+    });
 
     if (!report) return res.status(404).json({ message: 'Report not found' });
     if (report.userId !== req.user!.id) return res.status(403).json({ message: 'Forbidden' });
@@ -248,7 +263,13 @@ export const reviewReport = async (req: AuthRequest, res: Response) => {
     if (isNaN(reportId)) return res.status(400).json({ message: 'Invalid report ID' });
     const { managerFeedback } = req.body;
 
-    const existing = await prisma.dailyReport.findFirst({ where: { id: reportId, isDeleted: false } });
+    const existing = await prisma.dailyReport.findFirst({
+      where: {
+        id: reportId,
+        isDeleted: false,
+        user: { organizationId: req.user!.organizationId }
+      }
+    });
     if (!existing) return res.status(404).json({ message: 'Report not found' });
 
     const updated = await prisma.dailyReport.update({
@@ -299,7 +320,13 @@ export const markNeedsCorrection = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: 'Feedback is required for corrections' });
     }
 
-    const existing = await prisma.dailyReport.findFirst({ where: { id: reportId, isDeleted: false } });
+    const existing = await prisma.dailyReport.findFirst({
+      where: {
+        id: reportId,
+        isDeleted: false,
+        user: { organizationId: req.user!.organizationId }
+      }
+    });
     if (!existing) return res.status(404).json({ message: 'Report not found' });
 
     const updated = await prisma.dailyReport.update({
@@ -342,9 +369,15 @@ export const markNeedsCorrection = async (req: AuthRequest, res: Response) => {
 // @access  Private
 export const deleteReport = async (req: AuthRequest, res: Response) => {
   try {
-    const report = await prisma.dailyReport.findUnique({ where: { id: Number(req.params.id) } });
+    const report = await prisma.dailyReport.findFirst({
+      where: {
+        id: Number(req.params.id),
+        user: { organizationId: req.user!.organizationId }
+      }
+    });
     if (!report) return res.status(404).json({ message: 'Report not found' });
-    if (req.user!.role !== 'SuperAdmin' && req.user!.role !== 'Manager' && report.userId !== req.user!.id) {
+    if (!roleMatches(req.user!.role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+      report.userId !== req.user!.id) {
       return res.status(403).json({ message: 'Not authorized' });
     }
     await prisma.dailyReport.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
@@ -369,8 +402,12 @@ export const bulkDeleteReports = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: 'Valid report IDs are required' });
     }
 
-    const whereClause: any = { id: { in: numericIds }, isDeleted: false };
-    if (req.user!.role !== 'SuperAdmin' && req.user!.role !== 'Manager') {
+    const whereClause: any = {
+      id: { in: numericIds },
+      isDeleted: false,
+      user: { organizationId: req.user!.organizationId }
+    };
+    if (!roleMatches(req.user!.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
       whereClause.userId = req.user!.id;
     }
     const deleted = await prisma.dailyReport.updateMany({ where: whereClause, data: { isDeleted: true } });

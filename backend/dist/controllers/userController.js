@@ -15,7 +15,9 @@ const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @access  Private/SuperAdmin, Manager
 const getDepartments = async (req, res) => {
     try {
-        const departments = await prismaClient_1.default.department.findMany();
+        const departments = await prismaClient_1.default.department.findMany({
+            where: { organizationId: req.user.organizationId }
+        });
         res.json(departments);
     }
     catch (error) {
@@ -29,10 +31,14 @@ const createDepartment = async (req, res) => {
         const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
         if (name.length < 2)
             return res.status(400).json({ message: 'Department name is required' });
-        const existing = await prismaClient_1.default.department.findUnique({ where: { name } });
+        const existing = await prismaClient_1.default.department.findFirst({
+            where: { name, organizationId: req.user.organizationId }
+        });
         if (existing)
             return res.status(409).json({ message: 'Department already exists' });
-        const department = await prismaClient_1.default.department.create({ data: { name } });
+        const department = await prismaClient_1.default.department.create({
+            data: { name, organizationId: req.user.organizationId }
+        });
         await (0, activityLogUtils_1.createActivityLog)({
             userId: req.user.id,
             action: 'DEPARTMENT_CREATED',
@@ -55,13 +61,20 @@ const updateDepartment = async (req, res) => {
         const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
         if (!Number.isInteger(id) || name.length < 2)
             return res.status(400).json({ message: 'Valid department ID and name are required' });
-        const existing = await prismaClient_1.default.department.findUnique({ where: { id } });
+        const existing = await prismaClient_1.default.department.findFirst({
+            where: { id, organizationId: req.user.organizationId }
+        });
         if (!existing)
             return res.status(404).json({ message: 'Department not found' });
-        const duplicate = await prismaClient_1.default.department.findUnique({ where: { name } });
+        const duplicate = await prismaClient_1.default.department.findFirst({
+            where: { name, organizationId: req.user.organizationId }
+        });
         if (duplicate && duplicate.id !== id)
             return res.status(409).json({ message: 'Department name already exists' });
-        const department = await prismaClient_1.default.department.update({ where: { id }, data: { name } });
+        const department = await prismaClient_1.default.department.update({
+            where: { id, organizationId: req.user.organizationId },
+            data: { name }
+        });
         await (0, activityLogUtils_1.createActivityLog)({
             userId: req.user.id,
             action: 'DEPARTMENT_UPDATED',
@@ -81,6 +94,12 @@ exports.updateDepartment = updateDepartment;
 const deleteDepartment = async (req, res) => {
     try {
         const id = Number(req.params.id);
+        const department = await prismaClient_1.default.department.findFirst({
+            where: { id, organizationId: req.user.organizationId },
+            select: { id: true }
+        });
+        if (!department)
+            return res.status(404).json({ message: 'Department not found' });
         const [userCount, teamCount, taskCount, projectCount] = await Promise.all([
             prismaClient_1.default.user.count({ where: { departmentId: id } }),
             prismaClient_1.default.team.count({ where: { departmentId: id } }),
@@ -90,7 +109,7 @@ const deleteDepartment = async (req, res) => {
         if (userCount || teamCount || taskCount || projectCount) {
             return res.status(409).json({ message: 'Department has linked users, teams, tasks or projects and cannot be deleted' });
         }
-        await prismaClient_1.default.department.delete({ where: { id } });
+        await prismaClient_1.default.department.delete({ where: { id, organizationId: req.user.organizationId } });
         await (0, activityLogUtils_1.createActivityLog)({
             userId: req.user.id,
             action: 'DEPARTMENT_DELETED',
@@ -110,10 +129,28 @@ exports.deleteDepartment = deleteDepartment;
 // @desc    Get all users
 const getUsers = async (req, res) => {
     try {
-        const isAdminOrManager = req.user?.role === 'SuperAdmin' || req.user?.role === 'Manager';
+        const isAdminOrManager = (0, rbac_1.roleMatches)(req.user?.role || '', ['SuperAdmin', 'Admin', 'OperationsManager']);
         const whereClause = {
-            role: { not: 'SuperAdmin' }
+            role: { not: 'SuperAdmin' },
+            organizationId: req.user.organizationId
         };
+        if (req.user?.role === 'Employee' || req.user?.role === 'DevEmployee' || req.user?.role === 'MediaEmployee') {
+            whereClause.id = req.user.id;
+        }
+        else if (req.user?.role === 'TeamLead') {
+            whereClause.teamMemberships = {
+                some: { team: { isActive: true, leadId: req.user.id } }
+            };
+        }
+        else if (req.user?.role === 'ProjectManager') {
+            whereClause.projectMemberships = {
+                some: {
+                    project: {
+                        memberships: { some: { userId: req.user.id, role: 'Manager' } }
+                    }
+                }
+            };
+        }
         const users = await prismaClient_1.default.user.findMany({
             where: whereClause,
             select: {
@@ -142,13 +179,14 @@ exports.getUsers = getUsers;
 // @access  Private/SuperAdmin, Manager (or self)
 const getUserById = async (req, res) => {
     try {
-        const user = await prismaClient_1.default.user.findUnique({
+        const user = await prismaClient_1.default.user.findFirst({
             where: { id: Number(req.params.id) },
             select: {
                 id: true,
                 name: true,
                 email: true,
                 role: true,
+                organizationId: true,
                 departmentId: true,
                 designation: true,
                 isActive: true,
@@ -159,11 +197,39 @@ const getUserById = async (req, res) => {
             },
         });
         if (user) {
+            if (user.organizationId !== req.user.organizationId) {
+                return res.status(404).json({ message: 'User not found' });
+            }
             // Employees can only view their own profile
-            if (req.user?.role !== 'SuperAdmin' && req.user?.role !== 'Manager' && req.user?.id !== user.id) {
+            let canView = (0, rbac_1.roleMatches)(req.user?.role || '', ['SuperAdmin', 'Admin', 'OperationsManager']) ||
+                req.user?.id === user.id;
+            if (!canView && req.user?.role === 'TeamLead') {
+                const membership = await prismaClient_1.default.teamMembership.findFirst({
+                    where: {
+                        userId: user.id,
+                        team: { isActive: true, leadId: req.user.id }
+                    },
+                    select: { id: true }
+                });
+                canView = Boolean(membership);
+            }
+            if (!canView && req.user?.role === 'ProjectManager') {
+                const membership = await prismaClient_1.default.projectMembership.findFirst({
+                    where: {
+                        userId: user.id,
+                        project: {
+                            memberships: { some: { userId: req.user.id, role: 'Manager' } }
+                        }
+                    },
+                    select: { id: true }
+                });
+                canView = Boolean(membership);
+            }
+            if (!canView) {
                 return res.status(403).json({ message: 'Forbidden' });
             }
-            res.json(user);
+            const { organizationId: _organizationId, ...userProfile } = user;
+            res.json(userProfile);
         }
         else {
             res.status(404).json({ message: 'User not found' });
@@ -194,9 +260,19 @@ const createUser = async (req, res) => {
         if (!assignedDepartmentId) {
             const deptName = role === 'DevEmployee' ? 'Development' : role === 'MediaEmployee' ? 'Media' : null;
             if (deptName) {
-                const dept = await prismaClient_1.default.department.findUnique({ where: { name: deptName } });
+                const dept = await prismaClient_1.default.department.findFirst({
+                    where: { name: deptName, organizationId: req.user.organizationId }
+                });
                 assignedDepartmentId = dept?.id ?? null;
             }
+        }
+        if (assignedDepartmentId) {
+            const department = await prismaClient_1.default.department.findFirst({
+                where: { id: assignedDepartmentId, organizationId: req.user.organizationId },
+                select: { id: true }
+            });
+            if (!department)
+                return res.status(400).json({ message: 'Department must belong to your organization' });
         }
         const user = await prismaClient_1.default.user.create({
             data: {
@@ -204,6 +280,7 @@ const createUser = async (req, res) => {
                 email,
                 password: hashedPassword,
                 role,
+                organizationId: req.user.organizationId,
                 departmentId: assignedDepartmentId,
                 designation,
                 mustChangePassword: true,
@@ -250,7 +327,9 @@ const updateUser = async (req, res) => {
         if (isNaN(targetId)) {
             return res.status(400).json({ message: 'Invalid user ID' });
         }
-        const user = await prismaClient_1.default.user.findUnique({ where: { id: targetId } });
+        const user = await prismaClient_1.default.user.findFirst({
+            where: { id: targetId, organizationId: req.user.organizationId }
+        });
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
@@ -259,28 +338,39 @@ const updateUser = async (req, res) => {
         }
         const { name, role, departmentId, designation, isActive } = req.body;
         if (role !== undefined && role !== user.role) {
-            if (req.user?.role !== 'SuperAdmin') {
-                return res.status(403).json({ message: 'Only SuperAdmin can change user roles' });
+            if (!(0, rbac_1.canGrantRole)(req.user.role, role)) {
+                return res.status(403).json({ message: 'You are not permitted to assign this role' });
             }
             if (req.user?.id === targetId) {
                 return res.status(400).json({ message: 'You cannot change your own role' });
             }
         }
-        if (isActive !== undefined && isActive !== user.isActive && req.user?.role !== 'SuperAdmin') {
-            return res.status(403).json({ message: 'Only SuperAdmin can activate or deactivate accounts' });
+        if (isActive !== undefined && isActive !== user.isActive &&
+            !(0, rbac_1.roleMatches)(req.user?.role || '', ['SuperAdmin', 'Admin'])) {
+            return res.status(403).json({ message: 'Only organization admins can activate or deactivate accounts' });
         }
         let assignedDepartmentId = departmentId !== undefined ? (departmentId ? Number(departmentId) : null) : user.departmentId;
         // Auto-update department if role changed and no department explicitly passed
         if (departmentId === undefined && role && role !== user.role) {
             const deptName = role === 'DevEmployee' ? 'Development' : role === 'MediaEmployee' ? 'Media' : null;
             if (deptName) {
-                const dept = await prismaClient_1.default.department.findUnique({ where: { name: deptName } });
+                const dept = await prismaClient_1.default.department.findFirst({
+                    where: { name: deptName, organizationId: req.user.organizationId }
+                });
                 if (dept)
                     assignedDepartmentId = dept.id;
             }
         }
+        if (assignedDepartmentId) {
+            const department = await prismaClient_1.default.department.findFirst({
+                where: { id: assignedDepartmentId, organizationId: req.user.organizationId },
+                select: { id: true }
+            });
+            if (!department)
+                return res.status(400).json({ message: 'Department must belong to your organization' });
+        }
         const updatedUser = await prismaClient_1.default.user.update({
-            where: { id: targetId },
+            where: { id: targetId, organizationId: req.user.organizationId },
             data: {
                 name: name || user.name,
                 role: role || user.role,
@@ -323,9 +413,14 @@ const deactivateUser = async (req, res) => {
         if (req.user?.id === userId) {
             return res.status(400).json({ message: 'You cannot deactivate your own account' });
         }
-        const userToDeactivate = await prismaClient_1.default.user.findUnique({ where: { id: userId } });
+        const userToDeactivate = await prismaClient_1.default.user.findFirst({
+            where: { id: userId, organizationId: req.user.organizationId }
+        });
         if (!userToDeactivate) {
             return res.status(404).json({ message: 'User not found' });
+        }
+        if (userToDeactivate.role === 'SuperAdmin' && req.user?.role !== 'SuperAdmin') {
+            return res.status(403).json({ message: 'Only SuperAdmin can deactivate SuperAdmin accounts' });
         }
         if (userToDeactivate.role === 'SuperAdmin') {
             const superAdminCount = await prismaClient_1.default.user.count({ where: { role: 'SuperAdmin', isActive: true } });
@@ -334,7 +429,7 @@ const deactivateUser = async (req, res) => {
             }
         }
         const updatedUser = await prismaClient_1.default.user.update({
-            where: { id: userId },
+            where: { id: userId, organizationId: req.user.organizationId },
             data: { isActive: false, tokenVersion: { increment: 1 } },
         });
         await (0, activityLogUtils_1.createActivityLog)({
@@ -366,8 +461,19 @@ exports.deactivateUser = deactivateUser;
 // @access  Private/SuperAdmin
 const activateUser = async (req, res) => {
     try {
-        const updatedUser = await prismaClient_1.default.user.update({
-            where: { id: Number(req.params.id) },
+        const userId = Number(req.params.id);
+        if (!Number.isInteger(userId))
+            return res.status(400).json({ message: 'Invalid user ID' });
+        const target = await prismaClient_1.default.user.findFirst({
+            where: { id: userId, organizationId: req.user.organizationId }
+        });
+        if (!target)
+            return res.status(404).json({ message: 'User not found' });
+        if (target.role === 'SuperAdmin' && req.user?.role !== 'SuperAdmin') {
+            return res.status(403).json({ message: 'Only SuperAdmin can activate SuperAdmin accounts' });
+        }
+        await prismaClient_1.default.user.update({
+            where: { id: userId, organizationId: req.user.organizationId },
             data: { isActive: true },
         });
         res.json({ message: 'User activated successfully' });
@@ -387,11 +493,16 @@ const deleteUser = async (req, res) => {
         if (req.user?.id === userId) {
             return res.status(400).json({ message: 'You cannot delete your own account' });
         }
-        const userToDelete = await prismaClient_1.default.user.findUnique({ where: { id: userId } });
+        const userToDelete = await prismaClient_1.default.user.findFirst({
+            where: { id: userId, organizationId: req.user.organizationId }
+        });
         if (!userToDelete) {
             return res.status(404).json({ message: 'User not found' });
         }
         if (userToDelete.role === 'SuperAdmin') {
+            if (req.user?.role !== 'SuperAdmin') {
+                return res.status(403).json({ message: 'Only SuperAdmin can delete SuperAdmin accounts' });
+            }
             const superAdminCount = await prismaClient_1.default.user.count({ where: { role: 'SuperAdmin', isActive: true } });
             if (superAdminCount <= 1) {
                 return res.status(400).json({ message: 'Cannot delete the last active SuperAdmin' });
@@ -447,9 +558,14 @@ const grantPasswordReset = async (req, res) => {
         const userId = Number(req.params.id);
         if (isNaN(userId))
             return res.status(400).json({ message: 'Invalid user ID' });
-        const user = await prismaClient_1.default.user.findUnique({ where: { id: userId } });
+        const user = await prismaClient_1.default.user.findFirst({
+            where: { id: userId, organizationId: req.user.organizationId }
+        });
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
+        }
+        if (user.role === 'SuperAdmin' && req.user?.role !== 'SuperAdmin') {
+            return res.status(403).json({ message: 'Only SuperAdmin can reset SuperAdmin passwords' });
         }
         const resetCode = crypto_1.default.randomBytes(4).toString('hex').toUpperCase();
         const resetTokenHash = crypto_1.default.createHash('sha256').update(resetCode).digest('hex');

@@ -36,6 +36,9 @@ const attendanceRoutes_1 = __importDefault(require("./routes/attendanceRoutes"))
 const portalRoutes_1 = __importDefault(require("./routes/portalRoutes"));
 const neonRoutes_1 = __importDefault(require("./routes/neonRoutes"));
 const scheduler_1 = require("./workers/scheduler");
+const authMiddleware_1 = require("./middleware/authMiddleware");
+const roleMiddleware_1 = require("./middleware/roleMiddleware");
+const rbac_1 = require("./utils/rbac");
 const app = (0, express_1.default)();
 const prismaClient_1 = __importDefault(require("./prismaClient"));
 const PORT = process.env.PORT || 5000;
@@ -100,6 +103,8 @@ app.get('/api/ready', async (_req, res) => {
     }
 });
 app.use('/api/auth', authRoutes_1.default);
+app.use('/api/portal', portalRoutes_1.default);
+app.use('/api', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)(...rbac_1.ALL_VALID_ROLES.filter(role => role !== 'ClientUser')));
 app.use('/api/users', userRoutes_1.default);
 app.use('/api/tasks', taskRoutes_1.default);
 app.use('/api/submissions', submissionRoutes_1.default);
@@ -122,7 +127,6 @@ app.use('/api/content-calendars', contentCalendarRoutes_1.default);
 app.use('/api/crm', crmRoutes_1.default);
 app.use('/api/finance', financeRoutes_1.default);
 app.use('/api/attendance', attendanceRoutes_1.default);
-app.use('/api/portal', portalRoutes_1.default);
 app.use('/api/neon', neonRoutes_1.default);
 // Global error handler
 app.use((err, req, res, _next) => {

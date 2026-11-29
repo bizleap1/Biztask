@@ -77,6 +77,7 @@ const getDateFilter = (startDate?: string, endDate?: string) => {
 export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
   try {
     const { startDate, endDate, department } = req.query;
+    const organizationId = req.user!.organizationId;
 
     // Filters
     const hasExplicitDates = Boolean(startDate && endDate);
@@ -84,7 +85,11 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
     const createdAtFilter = hasExplicitDates ? { createdAt: dateFilter } : {};
     const reportDateFilter = hasExplicitDates ? { reportDate: dateFilter } : {};
     const deptFilter = department ? { department: { name: department as string } } : {};
-    const taskDeptFilter = department ? { department: { name: department as string } } : {};
+    const taskDeptFilter = {
+      organizationId,
+      ...(department ? { department: { name: department as string } } : {})
+    };
+    const reportOrgFilter = { user: { organizationId } };
 
     const today = new Date();
     today.setHours(0,0,0,0);
@@ -103,18 +108,32 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
       departmentWiseReportStatsRaw, departmentWiseReportTodayRaw,
       taskGroups, overdueGroups, reportGroups
     ] = await Promise.all([
-      prisma.department.findMany(),
-      prisma.user.count({ where: { role: { not: 'SuperAdmin' }, ...deptFilter } }),
-      prisma.user.count({ where: { isActive: true, role: { not: 'SuperAdmin' }, ...deptFilter } }),
-      prisma.department.findUnique({ where: { name: 'Development' } }),
-      prisma.department.findUnique({ where: { name: 'Media' } }),
-      prisma.user.count({ where: { role: { in: ['Manager', 'SuperAdmin'] } } }),
+      prisma.department.findMany({ where: { organizationId: req.user!.organizationId } }),
+      prisma.user.count({ where: { organizationId, role: { not: 'SuperAdmin' }, ...deptFilter } }),
+      prisma.user.count({ where: { organizationId, isActive: true, role: { not: 'SuperAdmin' }, ...deptFilter } }),
+      prisma.department.findUnique({
+        where: {
+          organizationId_name: {
+            organizationId: req.user!.organizationId,
+            name: 'Development'
+          }
+        }
+      }),
+      prisma.department.findUnique({
+        where: {
+          organizationId_name: {
+            organizationId: req.user!.organizationId,
+            name: 'Media'
+          }
+        }
+      }),
+      prisma.user.count({ where: { organizationId, role: { in: ['Admin', 'OperationsManager', 'SuperAdmin'] } } }),
 
-      prisma.dailyReport.count({ where: { isDeleted: false, ...deptFilter, ...reportDateFilter } }),
-      prisma.dailyReport.count({ where: { isDeleted: false, ...deptFilter, reportDate: { gte: today, lt: tomorrow } } }),
-      prisma.user.count({ where: { ...deptFilter, role: { in: ['DevEmployee', 'MediaEmployee'] }, isActive: true } }),
-      prisma.dailyReport.count({ where: { isDeleted: false, ...deptFilter, ...reportDateFilter, status: 'Needs Correction' } }),
-      prisma.dailyReport.count({ where: { isDeleted: false, ...deptFilter, ...reportDateFilter, status: 'Reviewed' } }),
+      prisma.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter } }),
+      prisma.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, reportDate: { gte: today, lt: tomorrow } } }),
+      prisma.user.count({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, isActive: true } }),
+      prisma.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter, status: 'Needs Correction' } }),
+      prisma.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter, status: 'Reviewed' } }),
 
       prisma.task.groupBy({ by: ['status'], where: tasksQuery.where, _count: { id: true } }),
       prisma.task.count({ where: { ...tasksQuery.where, deadline: { lt: new Date() }, status: { not: 'Approved' } } }),
@@ -132,20 +151,20 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
         take: 5
       }),
       prisma.dailyReport.findMany({
-        where: { isDeleted: false, ...deptFilter, ...reportDateFilter },
+        where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 5
       }),
       prisma.activityLog.findMany({
-        where: { isDeleted: false },
+        where: { isDeleted: false, user: { organizationId } },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 8
       }),
       
       prisma.user.findMany({
-        where: { role: { in: ['DevEmployee', 'MediaEmployee'] }, ...deptFilter },
+        where: { organizationId, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, ...deptFilter },
         include: { department: true }
       }),
       prisma.task.findMany({
@@ -155,14 +174,14 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
         include: { assignedTo: { select: { name: true } } }
       }),
 
-      prisma.task.groupBy({ by: ['departmentId', 'status'], where: { isDeleted: false, ...createdAtFilter }, _count: { id: true } }),
-      prisma.task.groupBy({ by: ['departmentId'], where: { isDeleted: false, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
-      prisma.dailyReport.groupBy({ by: ['departmentId'], where: { isDeleted: false, ...reportDateFilter }, _count: { id: true } }),
-      prisma.dailyReport.groupBy({ by: ['departmentId'], where: { isDeleted: false, reportDate: { gte: today, lt: tomorrow } }, _count: { id: true } }),
+      prisma.task.groupBy({ by: ['departmentId', 'status'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter }, _count: { id: true } }),
+      prisma.task.groupBy({ by: ['departmentId'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
+      prisma.dailyReport.groupBy({ by: ['departmentId'], where: { isDeleted: false, ...reportOrgFilter, ...reportDateFilter }, _count: { id: true } }),
+      prisma.dailyReport.groupBy({ by: ['departmentId'], where: { isDeleted: false, ...reportOrgFilter, reportDate: { gte: today, lt: tomorrow } }, _count: { id: true } }),
 
-      prisma.task.groupBy({ by: ['assignedToId', 'status'], where: { isDeleted: false, ...createdAtFilter }, _count: { id: true } }),
-      prisma.task.groupBy({ by: ['assignedToId'], where: { isDeleted: false, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
-      prisma.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportDateFilter }, _count: { id: true } })
+      prisma.task.groupBy({ by: ['assignedToId', 'status'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter }, _count: { id: true } }),
+      prisma.task.groupBy({ by: ['assignedToId'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
+      prisma.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportOrgFilter, ...reportDateFilter }, _count: { id: true } })
     ]);
 
     const totalTasks = taskStatusCounts.reduce((acc: number, curr: StatusCountGroup) => acc + curr._count.id, 0);
@@ -291,12 +310,15 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
 
 export const getManagerDashboard = async (req: AuthRequest, res: Response) => {
   try {
+    const organizationId = req.user!.organizationId;
     const { startDate, endDate } = req.query;
     const hasExplicitDates = Boolean(startDate && endDate);
     const dateFilter = getDateFilter(startDate as string, endDate as string);
     const createdAtFilter = hasExplicitDates ? { createdAt: dateFilter } : {};
     const reportDateFilter = hasExplicitDates ? { reportDate: dateFilter } : {};
     const deptFilter = req.user?.departmentId ? { departmentId: req.user.departmentId } : {};
+    const reportOrgFilter = { user: { organizationId } };
+    const taskOrgFilter = { organizationId };
 
     const today = new Date();
     today.setHours(0,0,0,0);
@@ -313,53 +335,53 @@ export const getManagerDashboard = async (req: AuthRequest, res: Response) => {
       upcomingTeamDeadlines,
       teamTaskGroups, teamOverdueGroups, teamReportGroups
     ] = await Promise.all([
-      prisma.user.count({ where: { role: { in: ['DevEmployee', 'MediaEmployee'] } } }),
-      prisma.user.count({ where: { role: { in: ['DevEmployee', 'MediaEmployee'] }, isActive: true } }),
+      prisma.user.count({ where: { organizationId, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] } } }),
+      prisma.user.count({ where: { organizationId, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, isActive: true } }),
       
-      prisma.dailyReport.count({ where: { isDeleted: false, ...deptFilter, reportDate: { gte: today, lt: tomorrow } } }),
-      prisma.user.count({ where: { ...deptFilter, role: { in: ['DevEmployee', 'MediaEmployee'] }, isActive: true } }),
-      prisma.dailyReport.count({ where: { isDeleted: false, ...deptFilter, ...reportDateFilter, status: 'Needs Correction' } }),
-      prisma.user.findMany({ where: { ...deptFilter, role: { in: ['DevEmployee', 'MediaEmployee'] } } }),
+      prisma.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, reportDate: { gte: today, lt: tomorrow } } }),
+      prisma.user.count({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, isActive: true } }),
+      prisma.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter, status: 'Needs Correction' } }),
+      prisma.user.findMany({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] } } }),
 
-      prisma.task.groupBy({ by: ['status'], where: { isDeleted: false, ...deptFilter, ...createdAtFilter }, _count: { id: true } }),
+      prisma.task.groupBy({ by: ['status'], where: { isDeleted: false, ...taskOrgFilter, ...deptFilter, ...createdAtFilter }, _count: { id: true } }),
 
-      prisma.task.count({ where: { isDeleted: false, ...deptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } } }),
+      prisma.task.count({ where: { isDeleted: false, ...taskOrgFilter, ...deptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } } }),
       prisma.task.findMany({
-        where: { isDeleted: false, ...deptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } },
+        where: { isDeleted: false, ...taskOrgFilter, ...deptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } },
         include: { assignedTo: { select: { name: true } } },
         take: 5
       }),
 
-      prisma.taskSubmission.count({ where: { isDeleted: false, task: { isDeleted: false, ...deptFilter }, reviewStatus: 'Pending Review' } }),
+      prisma.taskSubmission.count({ where: { isDeleted: false, task: { isDeleted: false, ...taskOrgFilter, ...deptFilter }, reviewStatus: 'Pending Review' } }),
       prisma.taskSubmission.findMany({
-        where: { isDeleted: false, task: { isDeleted: false, ...deptFilter } },
+        where: { isDeleted: false, task: { isDeleted: false, ...taskOrgFilter, ...deptFilter } },
         include: { user: { select: { name: true } }, task: { select: { title: true } } },
         orderBy: { submittedAt: 'desc' },
         take: 5
       }),
       prisma.dailyReport.findMany({
-        where: { isDeleted: false, ...deptFilter, ...reportDateFilter },
+        where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 5
       }),
       prisma.activityLog.findMany({
-        where: { isDeleted: false },
+        where: { isDeleted: false, user: { organizationId } },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 8
       }),
       
       prisma.task.findMany({
-        where: { isDeleted: false, ...deptFilter, ...createdAtFilter, deadline: { gte: new Date() }, status: { not: 'Approved' } },
+        where: { isDeleted: false, ...taskOrgFilter, ...deptFilter, ...createdAtFilter, deadline: { gte: new Date() }, status: { not: 'Approved' } },
         orderBy: { deadline: 'asc' },
         take: 5,
         include: { assignedTo: { select: { name: true } } }
       }),
 
-      prisma.task.groupBy({ by: ['assignedToId', 'status'], where: { isDeleted: false, ...createdAtFilter }, _count: { id: true } }),
-      prisma.task.groupBy({ by: ['assignedToId'], where: { isDeleted: false, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
-      prisma.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportDateFilter }, _count: { id: true } })
+      prisma.task.groupBy({ by: ['assignedToId', 'status'], where: { isDeleted: false, ...taskOrgFilter, ...createdAtFilter }, _count: { id: true } }),
+      prisma.task.groupBy({ by: ['assignedToId'], where: { isDeleted: false, ...taskOrgFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
+      prisma.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportOrgFilter, ...reportDateFilter }, _count: { id: true } })
     ]);
 
     const totalTeamTasks = taskStatusCounts.reduce((acc: number, curr: StatusCountGroup) => acc + curr._count.id, 0);
@@ -433,6 +455,7 @@ export const getManagerDashboard = async (req: AuthRequest, res: Response) => {
 export const getEmployeeDashboard = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user!.id;
+    const organizationId = req.user!.organizationId;
     const today = new Date();
     today.setHours(0,0,0,0);
     const tomorrow = new Date(today);
@@ -440,7 +463,7 @@ export const getEmployeeDashboard = async (req: AuthRequest, res: Response) => {
 
     const taskStatusCounts = await prisma.task.groupBy({
       by: ['status'],
-      where: { assignedToId: userId, isDeleted: false },
+      where: { assignedToId: userId, isDeleted: false, organizationId },
       _count: { id: true }
     });
 
@@ -455,12 +478,12 @@ export const getEmployeeDashboard = async (req: AuthRequest, res: Response) => {
       myOverdueTasks,
       todayReport, myRecentTasks, myUpcomingDeadlines, myRejectedTasksWithFeedback, myRecentDailyReports, user
     ] = await Promise.all([
-      prisma.task.count({ where: { assignedToId: userId, isDeleted: false, deadline: { lt: new Date() }, status: { not: 'Approved' } } }),
+      prisma.task.count({ where: { assignedToId: userId, isDeleted: false, organizationId, deadline: { lt: new Date() }, status: { not: 'Approved' } } }),
       
       prisma.dailyReport.findFirst({ where: { userId, isDeleted: false, reportDate: { gte: today, lt: tomorrow } } }),
-      prisma.task.findMany({ where: { assignedToId: userId, isDeleted: false }, orderBy: { createdAt: 'desc' }, take: 5 }),
-      prisma.task.findMany({ where: { assignedToId: userId, isDeleted: false, deadline: { gte: new Date() }, status: { not: 'Approved' } }, orderBy: { deadline: 'asc' }, take: 5 }),
-      prisma.taskSubmission.findMany({ where: { userId, isDeleted: false, reviewStatus: 'Rejected', task: { isDeleted: false } }, include: { task: true }, orderBy: { reviewedAt: 'desc' }, take: 3 }),
+      prisma.task.findMany({ where: { assignedToId: userId, isDeleted: false, organizationId }, orderBy: { createdAt: 'desc' }, take: 5 }),
+      prisma.task.findMany({ where: { assignedToId: userId, isDeleted: false, organizationId, deadline: { gte: new Date() }, status: { not: 'Approved' } }, orderBy: { deadline: 'asc' }, take: 5 }),
+      prisma.taskSubmission.findMany({ where: { userId, isDeleted: false, reviewStatus: 'Rejected', task: { isDeleted: false, organizationId } }, include: { task: true }, orderBy: { reviewedAt: 'desc' }, take: 3 }),
       prisma.dailyReport.findMany({ where: { userId, isDeleted: false }, orderBy: { reportDate: 'desc' }, take: 5 }),
       prisma.user.findUnique({ where: { id: userId } })
     ]);
@@ -490,6 +513,7 @@ export const getEmployeeDashboard = async (req: AuthRequest, res: Response) => {
 
 export const getHrDashboard = async (req: AuthRequest, res: Response) => {
   try {
+    const organizationId = req.user!.organizationId;
     const today = new Date();
     today.setHours(0,0,0,0);
     const tomorrow = new Date(today);
@@ -498,15 +522,15 @@ export const getHrDashboard = async (req: AuthRequest, res: Response) => {
     const [
       totalEmployees, activeEmployees, departments, expectedSubmitters, todayReports, totalTasks, approvedTasks, recentReports
     ] = await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { isActive: true } }),
-      prisma.department.findMany(),
-      prisma.user.count({ where: { role: { in: ['DevEmployee', 'MediaEmployee'] }, isActive: true } }),
-      prisma.dailyReport.count({ where: { isDeleted: false, reportDate: { gte: today, lt: tomorrow } } }),
-      prisma.task.count({ where: { isDeleted: false } }),
-      prisma.task.count({ where: { isDeleted: false, status: 'Approved' } }),
+      prisma.user.count({ where: { organizationId } }),
+      prisma.user.count({ where: { organizationId, isActive: true } }),
+      prisma.department.findMany({ where: { organizationId } }),
+      prisma.user.count({ where: { organizationId, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, isActive: true } }),
+      prisma.dailyReport.count({ where: { isDeleted: false, user: { organizationId }, reportDate: { gte: today, lt: tomorrow } } }),
+      prisma.task.count({ where: { isDeleted: false, organizationId } }),
+      prisma.task.count({ where: { isDeleted: false, organizationId, status: 'Approved' } }),
       prisma.dailyReport.findMany({
-        where: { isDeleted: false },
+        where: { isDeleted: false, user: { organizationId } },
         include: { user: { select: { name: true } }, department: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 10
@@ -517,6 +541,7 @@ export const getHrDashboard = async (req: AuthRequest, res: Response) => {
 
     const departmentUserCountsRaw = await prisma.user.groupBy({
       by: ['departmentId'],
+      where: { organizationId },
       _count: { id: true }
     });
 

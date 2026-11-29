@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 const mockPrisma = vi.hoisted(() => ({
   user: {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     findMany: vi.fn(),
     update: vi.fn(),
     count: vi.fn(),
@@ -126,15 +127,15 @@ describe('Sprint 1 Security & Regression Tests', () => {
           departmentId: 1,
           isActive: true,
           mustChangePassword: false,
-        })
-        .mockResolvedValueOnce({
-          id: 20,
-          name: 'Emp',
-          email: 'emp@bizleap.com',
-          role: 'DevEmployee',
-          departmentId: 2,
-          isActive: true,
         });
+      mockPrisma.user.findFirst.mockResolvedValueOnce({
+        id: 20,
+        name: 'Emp',
+        email: 'emp@bizleap.com',
+        role: 'DevEmployee',
+        departmentId: 2,
+        isActive: true,
+      });
 
       const res = await request(app)
         .put('/api/users/20')
@@ -156,15 +157,15 @@ describe('Sprint 1 Security & Regression Tests', () => {
           departmentId: 1,
           isActive: true,
           mustChangePassword: false,
-        })
-        .mockResolvedValueOnce({
-          id: 20,
-          name: 'Emp',
-          email: 'emp@bizleap.com',
-          role: 'DevEmployee',
-          departmentId: 2,
-          isActive: true,
         });
+      mockPrisma.user.findFirst.mockResolvedValueOnce({
+        id: 20,
+        name: 'Emp',
+        email: 'emp@bizleap.com',
+        role: 'DevEmployee',
+        departmentId: 2,
+        isActive: true,
+      });
 
       const res = await request(app)
         .put('/api/users/20')
@@ -251,6 +252,9 @@ describe('Sprint 1 Security & Regression Tests', () => {
     });
 
     it('disables activity log deletion endpoints (404)', async () => {
+      mockPrisma.user.findUnique
+        .mockResolvedValueOnce(adminUser)
+        .mockResolvedValueOnce(adminUser);
       const resSingle = await request(app)
         .delete('/api/activity-logs/1')
         .set('Authorization', `Bearer ${signToken(1)}`);

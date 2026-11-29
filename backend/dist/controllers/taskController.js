@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.bulkDeleteTasks = exports.deleteTask = exports.updateTaskStatus = exports.updateTask = exports.getTaskById = exports.getMyTasks = exports.getTasks = exports.createTask = void 0;
 const activityLogUtils_1 = require("../utils/activityLogUtils");
 const notificationUtils_1 = require("../utils/notificationUtils");
+const rbac_1 = require("../utils/rbac");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @desc    Create a task
 // @route   POST /api/tasks
@@ -13,24 +14,99 @@ const prismaClient_1 = __importDefault(require("../prismaClient"));
 const createTask = async (req, res) => {
     try {
         const { title, description, departmentId, category, assignedToId, priority, deadline, proofRequired, proofType, clientId, projectId, clientName, clientDetails, driveLink, socialMediaPlatform, postType, githubRepo, environment, clientVisible } = req.body;
+        let resolvedClientName = clientName;
+        let parsedClientId = clientId ? Number(clientId) : null;
+        const parsedProjectId = projectId ? Number(projectId) : null;
         // Validate assigned employee belongs to department
+        const department = await prismaClient_1.default.department.findFirst({
+            where: { id: Number(departmentId), organizationId: req.user.organizationId }
+        });
+        if (!department)
+            return res.status(400).json({ message: 'Department must belong to your organization.' });
         if (assignedToId) {
-            const user = await prismaClient_1.default.user.findUnique({ where: { id: Number(assignedToId) } });
+            const user = await prismaClient_1.default.user.findFirst({
+                where: { id: Number(assignedToId), organizationId: req.user.organizationId }
+            });
             if (!user || user.departmentId !== Number(departmentId)) {
                 return res.status(400).json({ message: 'Assigned employee must belong to the selected department.' });
             }
         }
-        let resolvedClientName = clientName;
-        const parsedClientId = clientId ? Number(clientId) : null;
-        const parsedProjectId = projectId ? Number(projectId) : null;
-        if (parsedClientId && !resolvedClientName) {
-            const clientRecord = await prismaClient_1.default.client.findUnique({ where: { id: parsedClientId }, select: { name: true } });
-            if (clientRecord)
+        if (parsedProjectId && req.user.role !== 'ProjectManager') {
+            const project = await prismaClient_1.default.project.findFirst({
+                where: {
+                    id: parsedProjectId,
+                    isActive: true,
+                    organizationId: req.user.organizationId
+                },
+                select: { clientId: true }
+            });
+            if (!project)
+                return res.status(400).json({ message: 'Project must belong to your organization.' });
+            if (parsedClientId && parsedClientId !== project.clientId) {
+                return res.status(400).json({ message: 'Task client must match its project client' });
+            }
+            parsedClientId = project.clientId;
+        }
+        if (req.user.role === 'ProjectManager') {
+            if (!parsedProjectId) {
+                return res.status(400).json({ message: 'Project managers can only create tasks within their assigned projects' });
+            }
+            const project = await prismaClient_1.default.project.findFirst({
+                where: {
+                    id: parsedProjectId,
+                    organizationId: req.user.organizationId,
+                    isActive: true,
+                    memberships: { some: { userId: req.user.id, role: 'Manager' } }
+                },
+                select: { clientId: true }
+            });
+            if (!project)
+                return res.status(403).json({ message: 'You are not assigned to manage this project' });
+            if (parsedClientId && parsedClientId !== project.clientId) {
+                return res.status(400).json({ message: 'Task client must match its project client' });
+            }
+            parsedClientId = project.clientId;
+            if (assignedToId) {
+                const membership = await prismaClient_1.default.projectMembership.findUnique({
+                    where: {
+                        projectId_userId: {
+                            projectId: parsedProjectId,
+                            userId: Number(assignedToId)
+                        }
+                    }
+                });
+                if (!membership)
+                    return res.status(400).json({ message: 'Assignee must belong to the project team' });
+            }
+        }
+        if (req.user.role === 'TeamLead') {
+            if (!assignedToId) {
+                return res.status(400).json({ message: 'Team leads must assign new tasks to a team member' });
+            }
+            const teamMembership = await prismaClient_1.default.teamMembership.findFirst({
+                where: {
+                    userId: Number(assignedToId),
+                    team: { isActive: true, leadId: req.user.id }
+                }
+            });
+            if (!teamMembership) {
+                return res.status(403).json({ message: 'You can only assign tasks to members of your teams' });
+            }
+        }
+        if (parsedClientId) {
+            const clientRecord = await prismaClient_1.default.client.findFirst({
+                where: { id: parsedClientId, organizationId: req.user.organizationId },
+                select: { name: true }
+            });
+            if (!clientRecord)
+                return res.status(400).json({ message: 'Client must belong to your organization.' });
+            if (!resolvedClientName)
                 resolvedClientName = clientRecord.name;
         }
         const task = await prismaClient_1.default.task.create({
             data: {
                 title,
+                organizationId: req.user.organizationId,
                 description,
                 departmentId: Number(departmentId),
                 category,
@@ -71,9 +147,9 @@ const createTask = async (req, res) => {
                 entityId: task.id
             });
         }
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager') {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
             const adminsAndManagers = await prismaClient_1.default.user.findMany({
-                where: { role: { in: ['SuperAdmin', 'Manager'] } },
+                where: { role: { in: ['SuperAdmin', 'Admin', 'OperationsManager'] } },
                 select: { id: true }
             });
             for (const admin of adminsAndManagers) {
@@ -100,14 +176,27 @@ exports.createTask = createTask;
 // @access  Private
 const getTasks = async (req, res) => {
     try {
-        const { role, id, departmentId } = req.user;
+        const { role, id } = req.user;
         // Build where clause based on role
-        let whereClause = { isDeleted: false };
-        if (role === 'SuperAdmin') {
-            // SuperAdmin sees all non-deleted
+        let whereClause = {
+            isDeleted: false,
+            organizationId: req.user.organizationId
+        };
+        if ((0, rbac_1.roleMatches)(role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
         }
-        else if (role === 'Manager') {
-            // Manager sees all tasks since there's only one manager
+        else if (role === 'ProjectManager') {
+            whereClause.project = { memberships: { some: { userId: id } } };
+        }
+        else if (role === 'TeamLead') {
+            const memberships = await prismaClient_1.default.teamMembership.findMany({
+                where: { team: { isActive: true, leadId: id } },
+                select: { userId: true }
+            });
+            const teamUserIds = [...new Set([id, ...memberships.map(membership => membership.userId)])];
+            whereClause.OR = [
+                { assignedToId: { in: teamUserIds } },
+                { assignedById: id }
+            ];
         }
         else {
             // Employee sees their assigned tasks and tasks they created
@@ -153,7 +242,11 @@ exports.getTasks = getTasks;
 const getMyTasks = async (req, res) => {
     try {
         const tasks = await prismaClient_1.default.task.findMany({
-            where: { assignedToId: req.user.id, isDeleted: false },
+            where: {
+                assignedToId: req.user.id,
+                isDeleted: false,
+                organizationId: req.user.organizationId
+            },
             include: {
                 department: { select: { id: true, name: true } },
                 assignedBy: { select: { id: true, name: true, role: true } },
@@ -176,8 +269,29 @@ const getTaskById = async (req, res) => {
         const taskId = Number(req.params.id);
         if (isNaN(taskId))
             return res.status(400).json({ message: 'Invalid task ID' });
+        let teamUserIds = [];
+        if (req.user.role === 'TeamLead') {
+            const memberships = await prismaClient_1.default.teamMembership.findMany({
+                where: { team: { isActive: true, leadId: req.user.id } },
+                select: { userId: true }
+            });
+            teamUserIds = [...new Set([req.user.id, ...memberships.map(membership => membership.userId)])];
+        }
         const task = await prismaClient_1.default.task.findFirst({
-            where: { id: taskId, isDeleted: false },
+            where: {
+                id: taskId,
+                isDeleted: false,
+                organizationId: req.user.organizationId,
+                ...(req.user.role === 'ProjectManager' && {
+                    project: { memberships: { some: { userId: req.user.id } } }
+                }),
+                ...(req.user.role === 'TeamLead' && {
+                    OR: [
+                        { assignedToId: { in: teamUserIds } },
+                        { assignedById: req.user.id }
+                    ]
+                })
+            },
             include: {
                 assignedTo: { select: { id: true, name: true, role: true } },
                 assignedBy: { select: { id: true, name: true, role: true } },
@@ -197,7 +311,8 @@ const getTaskById = async (req, res) => {
             return res.status(404).json({ message: 'Task not found' });
         // Validate access
         const { role, id } = req.user;
-        if (role !== 'SuperAdmin' && role !== 'Manager') {
+        if (!(0, rbac_1.roleMatches)(role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+            role !== 'ProjectManager' && role !== 'TeamLead') {
             if (task.assignedToId !== id && task.assignedById !== id) {
                 return res.status(403).json({ message: 'Not authorized to view this task' });
             }
@@ -218,12 +333,22 @@ const updateTask = async (req, res) => {
         const taskId = Number(req.params.id);
         if (isNaN(taskId))
             return res.status(400).json({ message: 'Invalid task ID' });
-        const existingTask = await prismaClient_1.default.task.findFirst({ where: { id: taskId, isDeleted: false } });
+        const existingTask = await prismaClient_1.default.task.findFirst({
+            where: {
+                id: taskId,
+                isDeleted: false,
+                organizationId: req.user.organizationId,
+                ...(req.user.role === 'ProjectManager' && {
+                    project: { memberships: { some: { userId: req.user.id, role: 'Manager' } } }
+                })
+            }
+        });
         if (!existingTask)
             return res.status(404).json({ message: 'Task not found' });
-        const isAdminOrManager = req.user.role === 'SuperAdmin' || req.user.role === 'Manager';
+        const isAdminOrManager = (0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager']);
+        const canManageTask = isAdminOrManager || req.user.role === 'ProjectManager';
         // Block if approved (unless SuperAdmin or Manager)
-        if (!isAdminOrManager) {
+        if (!canManageTask) {
             if (existingTask.assignedById !== req.user.id) {
                 return res.status(403).json({ message: 'Not authorized to edit this task' });
             }
@@ -232,7 +357,7 @@ const updateTask = async (req, res) => {
             }
         }
         const { title, description, category, assignedToId, priority, deadline, proofRequired, proofType, clientName, clientDetails, driveLink, socialMediaPlatform, postType, githubRepo, environment, status, clientVisible } = req.body;
-        if (status !== undefined && status !== existingTask.status && !isAdminOrManager) {
+        if (status !== undefined && status !== existingTask.status && !canManageTask) {
             return res.status(403).json({ message: 'Only SuperAdmin or Manager can change task status directly' });
         }
         const nextAssignedToId = assignedToId === undefined
@@ -243,9 +368,21 @@ const updateTask = async (req, res) => {
             if (!targetUser || targetUser.departmentId !== existingTask.departmentId) {
                 return res.status(400).json({ message: 'Assigned employee must belong to the task department.' });
             }
+            if (req.user.role === 'ProjectManager' && existingTask.projectId) {
+                const membership = await prismaClient_1.default.projectMembership.findUnique({
+                    where: {
+                        projectId_userId: {
+                            projectId: existingTask.projectId,
+                            userId: nextAssignedToId
+                        }
+                    }
+                });
+                if (!membership)
+                    return res.status(400).json({ message: 'Assignee must belong to the project team.' });
+            }
         }
         const updatedTask = await prismaClient_1.default.task.update({
-            where: { id: taskId },
+            where: { id: taskId, organizationId: req.user.organizationId },
             data: {
                 title,
                 description,
@@ -262,8 +399,8 @@ const updateTask = async (req, res) => {
                 postType,
                 githubRepo,
                 environment,
-                status: isAdminOrManager ? status : undefined,
-                clientVisible: isAdminOrManager && typeof clientVisible === 'boolean' ? clientVisible : undefined
+                status: canManageTask ? status : undefined,
+                clientVisible: canManageTask && typeof clientVisible === 'boolean' ? clientVisible : undefined
             }
         });
         await (0, activityLogUtils_1.createActivityLog)({
@@ -301,11 +438,35 @@ const updateTaskStatus = async (req, res) => {
         if (isNaN(taskId))
             return res.status(400).json({ message: 'Invalid task ID' });
         const { status } = req.body;
-        const task = await prismaClient_1.default.task.findFirst({ where: { id: taskId, isDeleted: false } });
+        let teamUserIds = [];
+        if (req.user.role === 'TeamLead') {
+            const memberships = await prismaClient_1.default.teamMembership.findMany({
+                where: { team: { isActive: true, leadId: req.user.id } },
+                select: { userId: true }
+            });
+            teamUserIds = [...new Set([req.user.id, ...memberships.map(membership => membership.userId)])];
+        }
+        const task = await prismaClient_1.default.task.findFirst({
+            where: {
+                id: taskId,
+                isDeleted: false,
+                organizationId: req.user.organizationId,
+                ...(req.user.role === 'ProjectManager' && {
+                    project: { memberships: { some: { userId: req.user.id, role: 'Manager' } } }
+                }),
+                ...(req.user.role === 'TeamLead' && {
+                    OR: [
+                        { assignedToId: { in: teamUserIds } },
+                        { assignedById: req.user.id }
+                    ]
+                })
+            }
+        });
         if (!task)
             return res.status(404).json({ message: 'Task not found' });
         // Role-based restrictions
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager') {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+            req.user.role !== 'ProjectManager' && req.user.role !== 'TeamLead') {
             if (task.assignedToId !== req.user.id) {
                 return res.status(403).json({ message: 'Not authorized' });
             }
@@ -318,7 +479,7 @@ const updateTaskStatus = async (req, res) => {
             }
         }
         const updatedTask = await prismaClient_1.default.task.update({
-            where: { id: taskId },
+            where: { id: taskId, organizationId: req.user.organizationId },
             data: { status }
         });
         await (0, activityLogUtils_1.createActivityLog)({
@@ -343,16 +504,21 @@ exports.updateTaskStatus = updateTaskStatus;
 const deleteTask = async (req, res) => {
     try {
         const taskId = Number(req.params.id);
-        const task = await prismaClient_1.default.task.findUnique({ where: { id: taskId } });
+        const task = await prismaClient_1.default.task.findFirst({
+            where: { id: taskId, organizationId: req.user.organizationId }
+        });
         if (!task)
             return res.status(404).json({ message: 'Task not found' });
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager') {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
             if (task.assignedById !== req.user.id) {
                 return res.status(403).json({ message: 'Not authorized to delete this task' });
             }
         }
         // Soft delete the task
-        await prismaClient_1.default.task.update({ where: { id: taskId }, data: { isDeleted: true } });
+        await prismaClient_1.default.task.update({
+            where: { id: taskId, organizationId: req.user.organizationId },
+            data: { isDeleted: true }
+        });
         res.json({ message: 'Task deleted successfully' });
     }
     catch (error) {
@@ -374,8 +540,12 @@ const bulkDeleteTasks = async (req, res) => {
         if (numericIds.length === 0) {
             return res.status(400).json({ message: 'Valid task IDs are required' });
         }
-        const whereClause = { id: { in: numericIds }, isDeleted: false };
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager') {
+        const whereClause = {
+            id: { in: numericIds },
+            isDeleted: false,
+            organizationId: req.user.organizationId
+        };
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
             whereClause.assignedById = req.user.id;
         }
         const deleted = await prismaClient_1.default.task.updateMany({ where: whereClause, data: { isDeleted: true } });

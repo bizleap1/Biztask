@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { roleMatches } from '../utils/rbac';
 
 import prisma from '../prismaClient';
 
@@ -12,7 +13,10 @@ export const getActivityLogs = async (req: AuthRequest, res: Response) => {
     const { role } = req.user!;
 
     // Employees shouldn't access this route, it's guarded by roleMiddleware
-    let whereClause: any = { isDeleted: false };
+    let whereClause: any = {
+      isDeleted: false,
+      user: { organizationId: req.user!.organizationId }
+    };
 
     if (userId) whereClause.userId = Number(userId);
     if (action) whereClause.action = String(action);
@@ -83,9 +87,15 @@ export const getMyActivityLogs = async (req: AuthRequest, res: Response) => {
 // @access  Private
 export const deleteActivityLog = async (req: AuthRequest, res: Response) => {
   try {
-    const log = await prisma.activityLog.findUnique({ where: { id: Number(req.params.id) } });
+    const log = await prisma.activityLog.findFirst({
+      where: {
+        id: Number(req.params.id),
+        user: { organizationId: req.user!.organizationId }
+      }
+    });
     if (!log) return res.status(404).json({ message: 'Log not found' });
-    if (req.user!.role !== 'SuperAdmin' && req.user!.role !== 'Manager' && log.userId !== req.user!.id) {
+    if (!roleMatches(req.user!.role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+      log.userId !== req.user!.id) {
       return res.status(403).json({ message: 'Not authorized' });
     }
     await prisma.activityLog.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
@@ -102,11 +112,11 @@ export const deleteActivityLog = async (req: AuthRequest, res: Response) => {
 export const bulkDeleteActivityLogs = async (req: AuthRequest, res: Response) => {
   try {
     const { ids } = req.body;
-    let whereClause: any = {};
+    let whereClause: any = { user: { organizationId: req.user!.organizationId } };
     if (ids && Array.isArray(ids) && ids.length > 0) {
       whereClause.id = { in: ids };
     }
-    if (req.user!.role !== 'SuperAdmin' && req.user!.role !== 'Manager') {
+    if (!roleMatches(req.user!.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
       whereClause.userId = req.user!.id;
     }
     const deleted = await prisma.activityLog.updateMany({ where: whereClause, data: { isDeleted: true } });

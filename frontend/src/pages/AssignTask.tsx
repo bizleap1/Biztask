@@ -5,6 +5,8 @@ import { userService } from '../services/userService';
 import TaskProgressionWidget from '../components/TaskProgressionWidget';
 import { Mic, MicOff, Loader2 } from 'lucide-react';
 import { aiService } from '../services/aiService';
+import api from '../services/api';
+import { normalizeRole } from '../utils/roles';
 
 const DEV_CATEGORIES = [
   'Website Development', 'Frontend Change', 'Backend API', 'Bug Fix',
@@ -22,6 +24,7 @@ const MEDIA_CATEGORIES = [
 export default function AssignTask() {
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<any[]>([]);
+  const [projects, setProjects] = useState<Array<{ id: number; name: string }>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -33,6 +36,7 @@ export default function AssignTask() {
     title: '',
     description: '',
     departmentId: '',
+    projectId: '',
     category: '',
     assignedToId: '',
     priority: 'Medium',
@@ -51,8 +55,12 @@ export default function AssignTask() {
   useEffect(() => {
     const fetchEmployees = async () => {
       try {
-        const data = await userService.getUsers();
+        const [data, projectResponse] = await Promise.all([
+          userService.getUsers(),
+          api.get('/projects')
+        ]);
         setEmployees(data);
+        setProjects(projectResponse.data);
       } catch (err) {
         console.error('Failed to fetch employees', err);
       }
@@ -130,7 +138,7 @@ export default function AssignTask() {
       await taskService.createTask(formData);
       setSuccess(true);
       setFormData({
-        title: '', description: '', departmentId: '', category: '',
+        title: '', description: '', departmentId: '', projectId: '', category: '',
         assignedToId: '', priority: 'Medium', deadline: '', proofRequired: true, proofType: '',
         clientName: '', clientDetails: '', driveLink: '', socialMediaPlatform: '', postType: '', githubRepo: '', environment: ''
       });
@@ -145,6 +153,7 @@ export default function AssignTask() {
 
   const availableCategories = formData.departmentId === '2' ? DEV_CATEGORIES : formData.departmentId === '3' ? MEDIA_CATEGORIES : [];
   const availableEmployees = employees.filter(emp => emp.departmentId === Number(formData.departmentId) && emp.isActive);
+  const isProjectManager = normalizeRole(JSON.parse(sessionStorage.getItem('user') || '{}').role || '') === 'ProjectManager';
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -185,6 +194,20 @@ export default function AssignTask() {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-4">
+            {isProjectManager && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Assigned Project *</label>
+                <select
+                  required
+                  value={formData.projectId}
+                  onChange={e => setFormData({ ...formData, projectId: e.target.value })}
+                  className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-white"
+                >
+                  <option value="">Select an assigned project...</option>
+                  {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
               <input required type="text" placeholder="E.g., Update homepage banner" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" />

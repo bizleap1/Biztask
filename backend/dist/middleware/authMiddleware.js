@@ -15,6 +15,10 @@ const getJwtSecret = () => {
 };
 exports.getJwtSecret = getJwtSecret;
 const protect = async (req, res, next) => {
+    if (req.user) {
+        next();
+        return;
+    }
     let token = req.cookies?.token;
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
         token = req.headers.authorization.split(' ')[1];
@@ -30,6 +34,7 @@ const protect = async (req, res, next) => {
                     email: true,
                     role: true,
                     departmentId: true,
+                    organizationId: true,
                     isActive: true,
                     mustChangePassword: true,
                     tokenVersion: true,

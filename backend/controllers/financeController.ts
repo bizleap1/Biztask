@@ -15,9 +15,10 @@ const invoiceSchema = z.object({
   items: z.array(itemSchema).min(1)
 });
 
-export const getInvoices = async (_req: AuthRequest, res: Response) => {
+export const getInvoices = async (req: AuthRequest, res: Response) => {
   try {
     const invoices = await prisma.invoice.findMany({
+      where: { client: { organizationId: req.user!.organizationId } },
       include: { client: { select: { id: true, name: true } }, items: true, receipts: true },
       orderBy: { createdAt: 'desc' }
     });
@@ -33,6 +34,15 @@ export const createInvoice = async (req: AuthRequest, res: Response) => {
     const parsed = invoiceSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid invoice' });
     const data = parsed.data;
+    const client = await prisma.client.findFirst({
+      where: {
+        id: data.clientId,
+        organizationId: req.user!.organizationId,
+        isActive: true
+      },
+      select: { id: true }
+    });
+    if (!client) return res.status(404).json({ message: 'Client not found' });
     let subtotal = 0;
     const items = data.items.map(item => {
       const lineTotal = item.quantity * item.unitPrice;
@@ -44,7 +54,12 @@ export const createInvoice = async (req: AuthRequest, res: Response) => {
     const totalAmount = subtotal + cgstAmount + sgstAmount;
 
     const year = new Date().getUTCFullYear();
-    const sequence = await prisma.invoice.count({ where: { invoiceNumber: { contains: '/' + year + '/' } } });
+    const sequence = await prisma.invoice.count({
+      where: {
+        invoiceNumber: { contains: '/' + year + '/' },
+        client: { organizationId: req.user!.organizationId }
+      }
+    });
     const invoiceNumber = 'BL-' + String(sequence + 1).padStart(4, '0') + '/' + year;
     const invoice = await prisma.invoice.create({
       data: {
@@ -71,7 +86,10 @@ export const createInvoice = async (req: AuthRequest, res: Response) => {
 export const issueInvoice = async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
-    const existing = await prisma.invoice.findUnique({ where: { id }, include: { items: true } });
+    const existing = await prisma.invoice.findFirst({
+      where: { id, client: { organizationId: req.user!.organizationId } },
+      include: { items: true }
+    });
     if (!existing) return res.status(404).json({ message: 'Invoice not found' });
     if (existing.status !== 'Draft') return res.status(409).json({ message: 'Invoice has already been issued or is not editable' });
     const snapshot = existing.snapshot || {
@@ -97,14 +115,19 @@ export const addReceipt = async (req: AuthRequest, res: Response) => {
     const id = Number(req.params.id);
     const amount = Number(req.body.amount);
     if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'Receipt amount must be positive' });
-    const invoice = await prisma.invoice.findUnique({ where: { id }, include: { receipts: true } });
+    const invoice = await prisma.invoice.findFirst({
+      where: { id, client: { organizationId: req.user!.organizationId } },
+      include: { receipts: true }
+    });
     if (!invoice) return res.status(404).json({ message: 'Invoice not found' });
     if (!['Issued', 'PartiallyPaid', 'Overdue'].includes(invoice.status)) return res.status(400).json({ message: 'Receipts require an issued invoice' });
     const paid = Number(invoice.amountPaid) + amount;
     const total = Number(invoice.totalAmount);
     if (paid > total) return res.status(400).json({ message: 'Receipt would exceed invoice total' });
     const result = await prisma.$transaction(async tx => {
-      const count = await tx.receipt.count();
+      const count = await tx.receipt.count({
+        where: { invoice: { client: { organizationId: req.user!.organizationId } } }
+      });
       const receipt = await tx.receipt.create({
         data: {
           invoiceId: id,

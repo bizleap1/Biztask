@@ -17,7 +17,7 @@ const router = express.Router();
 
 // Base routes
 router.route('/')
-  .post(protect, authorizeRoles('DevEmployee', 'MediaEmployee', 'SuperAdmin', 'Manager'), submitReport as any)
+  .post(protect, authorizeRoles('Employee', 'DevEmployee', 'MediaEmployee', 'SuperAdmin', 'Admin', 'OperationsManager'), submitReport as any)
   .get(protect, authorizeRoles('SuperAdmin', 'Manager'), getAllReports as any);
 
 router.get('/my', protect, getMyReports as any);
@@ -27,11 +27,11 @@ router.delete('/bulk', protect, bulkDeleteReports as any);
 // Specific report routes
 router.route('/:id')
   .get(protect, getReportById as any)
-  .put(protect, authorizeRoles('DevEmployee', 'MediaEmployee', 'SuperAdmin', 'Manager'), updateReport as any)
+  .put(protect, authorizeRoles('Employee', 'DevEmployee', 'MediaEmployee', 'SuperAdmin', 'Admin', 'OperationsManager'), updateReport as any)
   .delete(protect, deleteReport as any);
 
 // Manager actions
-router.patch('/:id/review', protect, authorizeRoles('SuperAdmin', 'Manager'), reviewReport as any);
-router.patch('/:id/needs-correction', protect, authorizeRoles('SuperAdmin', 'Manager'), markNeedsCorrection as any);
+router.patch('/:id/review', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'), reviewReport as any);
+router.patch('/:id/needs-correction', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'), markNeedsCorrection as any);
 
 export default router;

@@ -81,7 +81,7 @@ const sanitizePhone = (rawPhone: string): string => {
 
 const isManagerOrLead = (role: string): boolean => {
   const normalized = normalizeRole(role);
-  return ['SuperAdmin', 'Manager', 'TeamLead'].includes(normalized);
+  return ['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'].includes(normalized);
 };
 
 export const getUnifiedReminders = async (req: AuthRequest, res: Response): Promise<void> => {

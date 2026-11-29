@@ -32,6 +32,9 @@ import attendanceRoutes from './routes/attendanceRoutes';
 import portalRoutes from './routes/portalRoutes';
 import neonRoutes from './routes/neonRoutes';
 import { startScheduler } from './workers/scheduler';
+import { protect } from './middleware/authMiddleware';
+import { authorizeRoles } from './middleware/roleMiddleware';
+import { ALL_VALID_ROLES } from './utils/rbac';
 
 const app = express();
 import prisma from './prismaClient';
@@ -103,6 +106,12 @@ app.get('/api/ready', async (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/portal', portalRoutes);
+app.use(
+  '/api',
+  protect,
+  authorizeRoles(...ALL_VALID_ROLES.filter(role => role !== 'ClientUser'))
+);
 app.use('/api/users', userRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/submissions', submissionRoutes);
@@ -125,7 +134,6 @@ app.use('/api/content-calendars', contentCalendarRoutes);
 app.use('/api/crm', crmRoutes);
 app.use('/api/finance', financeRoutes);
 app.use('/api/attendance', attendanceRoutes);
-app.use('/api/portal', portalRoutes);
 app.use('/api/neon', neonRoutes);
 
 // Global error handler

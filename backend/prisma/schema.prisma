@@ -8,6 +8,19 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+model Organization {
+  id          Int          @id @default(autoincrement())
+  name        String       @unique
+  users       User[]
+  departments Department[]
+  teams       Team[]
+  clients     Client[]
+  projects    Project[]
+  tasks       Task[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
 model User {
   id                     Int                 @id @default(autoincrement())
   name                   String
@@ -26,6 +39,8 @@ model User {
   canResetPassword       Boolean             @default(false)
   resetTokenHash         String?
   resetTokenExpiresAt    DateTime?
+  organizationId         Int
+  organization           Organization        @relation(fields: [organizationId], references: [id])
   departmentId           Int?
   department             Department?         @relation(fields: [departmentId], references: [id])
   assignedTasks          Task[]              @relation("AssignedTo")
@@ -41,6 +56,7 @@ model User {
   teamMemberships        TeamMembership[]
   managedClients         Client[]            @relation("AccountManager")
   clientMemberships      ClientMembership[]
+  projectMemberships     ProjectMembership[]
   organizedMeetings      Meeting[]           @relation("MeetingOrganizer")
   meetingAttendances     MeetingAttendee[]
   meetingMinutes         MeetingMinute[]
@@ -59,34 +75,43 @@ model User {
 
   @@index([role])
   @@index([departmentId])
+  @@index([organizationId])
 }
 
 model Department {
-  id           Int           @id @default(autoincrement())
-  name         String        @unique
-  users        User[]
-  teams        Team[]
-  projects     Project[]
-  tasks        Task[]
-  dailyReports DailyReport[]
-  createdAt    DateTime      @default(now())
+  id            Int           @id @default(autoincrement())
+  name          String
+  organizationId Int
+  organization  Organization  @relation(fields: [organizationId], references: [id])
+  users         User[]
+  teams         Team[]
+  projects      Project[]
+  tasks         Task[]
+  dailyReports  DailyReport[]
+  createdAt     DateTime      @default(now())
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
 }
 
 model Team {
-  id           Int              @id @default(autoincrement())
-  name         String
-  departmentId Int?
-  department   Department?      @relation(fields: [departmentId], references: [id])
-  leadId       Int?
-  lead         User?            @relation("TeamLead", fields: [leadId], references: [id])
-  members      TeamMembership[]
-  isActive     Boolean          @default(true)
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  id            Int              @id @default(autoincrement())
+  name          String
+  organizationId Int
+  organization  Organization     @relation(fields: [organizationId], references: [id])
+  departmentId  Int?
+  department    Department?      @relation(fields: [departmentId], references: [id])
+  leadId        Int?
+  lead          User?            @relation("TeamLead", fields: [leadId], references: [id])
+  members       TeamMembership[]
+  isActive      Boolean          @default(true)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
-  @@unique([name])
+  @@unique([organizationId, name])
   @@index([departmentId])
   @@index([leadId])
+  @@index([organizationId])
 }
 
 model TeamMembership {
@@ -105,6 +130,8 @@ model TeamMembership {
 model Client {
   id               Int                @id @default(autoincrement())
   name             String
+  organizationId   Int
+  organization     Organization       @relation(fields: [organizationId], references: [id])
   companyName      String?
   email            String?
   phone            String?
@@ -128,6 +155,7 @@ model Client {
 
   @@index([accountManagerId])
   @@index([status])
+  @@index([organizationId])
 }
 
 model ClientContact {
@@ -146,8 +174,10 @@ model ClientContact {
 }
 
 model Project {
-  id           Int         @id @default(autoincrement())
-  name         String
+  id             Int          @id @default(autoincrement())
+  name           String
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id])
   description  String?
   clientId     Int
   client       Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -157,6 +187,7 @@ model Project {
   startDate    DateTime?
   endDate      DateTime?
   tasks        Task[]
+  memberships  ProjectMembership[]
   isActive     Boolean     @default(true)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
@@ -164,6 +195,20 @@ model Project {
   @@index([clientId])
   @@index([departmentId])
   @@index([status])
+  @@index([organizationId])
+}
+
+model ProjectMembership {
+  id        Int      @id @default(autoincrement())
+  projectId Int
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String   @default("Member") // Manager, Member
+  createdAt DateTime @default(now())
+
+  @@unique([projectId, userId])
+  @@index([userId])
 }
 
 model Setting {
@@ -198,6 +243,8 @@ model ClientMembership {
 model Task {
   id                   Int                 @id @default(autoincrement())
   title                String
+  organizationId       Int
+  organization         Organization        @relation(fields: [organizationId], references: [id])
   description          String
   category             String
   priority             String              @default("Medium") // Low, Medium, High, Urgent
@@ -236,6 +283,7 @@ model Task {
 
   @@index([status])
   @@index([departmentId])
+  @@index([organizationId])
   @@index([assignedToId])
   @@index([clientId])
   @@index([projectId])

@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.bulkDeleteReports = exports.deleteReport = exports.markNeedsCorrection = exports.reviewReport = exports.updateReport = exports.getReportById = exports.getMyReports = exports.getAllReports = exports.submitReport = void 0;
 const activityLogUtils_1 = require("../utils/activityLogUtils");
 const notificationUtils_1 = require("../utils/notificationUtils");
+const rbac_1 = require("../utils/rbac");
 const reportUtils_1 = require("../utils/reportUtils");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @desc    Submit a daily report
@@ -64,7 +65,10 @@ const submitReport = async (req, res) => {
             req
         });
         const admins = await prismaClient_1.default.user.findMany({
-            where: { role: { in: ['SuperAdmin', 'Manager'] } },
+            where: {
+                organizationId: req.user.organizationId,
+                role: { in: ['SuperAdmin', 'Admin', 'OperationsManager'] }
+            },
             select: { id: true }
         });
         for (const admin of admins) {
@@ -92,7 +96,10 @@ const getAllReports = async (req, res) => {
     try {
         const { employeeId, departmentId, status, startDate, endDate } = req.query;
         const { role, departmentId: userDeptId } = req.user;
-        let whereClause = { isDeleted: false };
+        let whereClause = {
+            isDeleted: false,
+            user: { organizationId: req.user.organizationId }
+        };
         // Managers and SuperAdmins can see all departments
         if (departmentId) {
             whereClause.departmentId = Number(departmentId);
@@ -168,7 +175,11 @@ const getReportById = async (req, res) => {
         if (isNaN(reportId))
             return res.status(400).json({ message: 'Invalid report ID' });
         const report = await prismaClient_1.default.dailyReport.findFirst({
-            where: { id: reportId, isDeleted: false },
+            where: {
+                id: reportId,
+                isDeleted: false,
+                user: { organizationId: req.user.organizationId }
+            },
             include: {
                 user: { select: { id: true, name: true, email: true, role: true, designation: true } },
                 department: { select: { id: true, name: true } },
@@ -181,8 +192,9 @@ const getReportById = async (req, res) => {
         const { id, role, departmentId } = req.user;
         if (role === 'Viewer')
             return res.status(403).json({ message: 'Forbidden' });
-        if (role !== 'SuperAdmin' && role !== 'Manager' && report.userId !== id)
+        if (!(0, rbac_1.roleMatches)(role, ['SuperAdmin', 'Admin', 'OperationsManager']) && report.userId !== id) {
             return res.status(403).json({ message: 'Forbidden' });
+        }
         res.json(report);
     }
     catch (error) {
@@ -197,7 +209,9 @@ exports.getReportById = getReportById;
 const updateReport = async (req, res) => {
     try {
         const reportId = Number(req.params.id);
-        const report = await prismaClient_1.default.dailyReport.findUnique({ where: { id: reportId } });
+        const report = await prismaClient_1.default.dailyReport.findFirst({
+            where: { id: reportId, user: { organizationId: req.user.organizationId } }
+        });
         if (!report)
             return res.status(404).json({ message: 'Report not found' });
         if (report.userId !== req.user.id)
@@ -234,7 +248,13 @@ const reviewReport = async (req, res) => {
         if (isNaN(reportId))
             return res.status(400).json({ message: 'Invalid report ID' });
         const { managerFeedback } = req.body;
-        const existing = await prismaClient_1.default.dailyReport.findFirst({ where: { id: reportId, isDeleted: false } });
+        const existing = await prismaClient_1.default.dailyReport.findFirst({
+            where: {
+                id: reportId,
+                isDeleted: false,
+                user: { organizationId: req.user.organizationId }
+            }
+        });
         if (!existing)
             return res.status(404).json({ message: 'Report not found' });
         const updated = await prismaClient_1.default.dailyReport.update({
@@ -282,7 +302,13 @@ const markNeedsCorrection = async (req, res) => {
         if (!managerFeedback) {
             return res.status(400).json({ message: 'Feedback is required for corrections' });
         }
-        const existing = await prismaClient_1.default.dailyReport.findFirst({ where: { id: reportId, isDeleted: false } });
+        const existing = await prismaClient_1.default.dailyReport.findFirst({
+            where: {
+                id: reportId,
+                isDeleted: false,
+                user: { organizationId: req.user.organizationId }
+            }
+        });
         if (!existing)
             return res.status(404).json({ message: 'Report not found' });
         const updated = await prismaClient_1.default.dailyReport.update({
@@ -323,10 +349,16 @@ exports.markNeedsCorrection = markNeedsCorrection;
 // @access  Private
 const deleteReport = async (req, res) => {
     try {
-        const report = await prismaClient_1.default.dailyReport.findUnique({ where: { id: Number(req.params.id) } });
+        const report = await prismaClient_1.default.dailyReport.findFirst({
+            where: {
+                id: Number(req.params.id),
+                user: { organizationId: req.user.organizationId }
+            }
+        });
         if (!report)
             return res.status(404).json({ message: 'Report not found' });
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager' && report.userId !== req.user.id) {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+            report.userId !== req.user.id) {
             return res.status(403).json({ message: 'Not authorized' });
         }
         await prismaClient_1.default.dailyReport.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
@@ -351,8 +383,12 @@ const bulkDeleteReports = async (req, res) => {
         if (numericIds.length === 0) {
             return res.status(400).json({ message: 'Valid report IDs are required' });
         }
-        const whereClause = { id: { in: numericIds }, isDeleted: false };
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager') {
+        const whereClause = {
+            id: { in: numericIds },
+            isDeleted: false,
+            user: { organizationId: req.user.organizationId }
+        };
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
             whereClause.userId = req.user.id;
         }
         const deleted = await prismaClient_1.default.dailyReport.updateMany({ where: whereClause, data: { isDeleted: true } });

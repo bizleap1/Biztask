@@ -1,12 +1,15 @@
 export const CANONICAL_ROLES = [
   'SuperAdmin',
-  'Manager',
+  'Admin',
+  'OperationsManager',
+  'ProjectManager',
   'TeamLead',
   'Employee',
   'ClientUser',
 ] as const;
 
 export const LEGACY_ROLES = [
+  'Manager',
   'DevEmployee',
   'MediaEmployee',
   'Viewer',
@@ -17,6 +20,9 @@ export const ALL_VALID_ROLES = [...CANONICAL_ROLES, ...LEGACY_ROLES] as const;
 export type CanonicalRole = (typeof CANONICAL_ROLES)[number];
 
 export function normalizeRole(role: string): string {
+  if (role === 'Manager') {
+    return 'OperationsManager';
+  }
   if (role === 'DevEmployee' || role === 'MediaEmployee') {
     return 'Employee';
   }
@@ -26,13 +32,17 @@ export function normalizeRole(role: string): string {
 export function roleMatches(userRole: string, allowedRoles: string[]): boolean {
   if (allowedRoles.includes(userRole)) return true;
   const normalized = normalizeRole(userRole);
-  return allowedRoles.includes(normalized);
+  const normalizedAllowedRoles = allowedRoles.map(normalizeRole);
+  if (normalizedAllowedRoles.includes(normalized)) return true;
+
+  // Existing Manager route policies are shared with the new organization Admin.
+  return userRole === 'Admin' && normalizedAllowedRoles.includes('OperationsManager');
 }
 
 /**
  * Defines which roles an actor is permitted to create or assign.
  * - SuperAdmin: any valid role
- * - Manager: TeamLead, Employee (and legacy DevEmployee, MediaEmployee)
+ * - Admin: organization-level operational roles, employees, and clients
  * - Others: none
  */
 export function canGrantRole(actorRole: string, targetRole: string): boolean {
@@ -42,8 +52,8 @@ export function canGrantRole(actorRole: string, targetRole: string): boolean {
   if (actorRole === 'SuperAdmin') {
     return true;
   }
-  if (actorRole === 'Manager') {
-    return ['TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee'].includes(targetRole);
+  if (actorRole === 'Admin') {
+    return ['OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'ClientUser'].includes(targetRole);
   }
   return false;
 }

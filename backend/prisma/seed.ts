@@ -6,26 +6,34 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Starting Production Database Seeding...');
 
+  const organization = await prisma.organization.upsert({
+    where: { name: 'Initial Organization' },
+    update: {},
+    create: { name: 'Initial Organization' },
+  });
+
   // 1. Ensure basic departments exist
   await prisma.department.upsert({
-    where: { name: 'Management' },
+    where: { organizationId_name: { organizationId: organization.id, name: 'Management' } },
     update: {},
-    create: { name: 'Management' },
+    create: { name: 'Management', organizationId: organization.id },
   });
 
   await prisma.department.upsert({
-    where: { name: 'Development' },
+    where: { organizationId_name: { organizationId: organization.id, name: 'Development' } },
     update: {},
-    create: { name: 'Development' },
+    create: { name: 'Development', organizationId: organization.id },
   });
 
   await prisma.department.upsert({
-    where: { name: 'Media' },
+    where: { organizationId_name: { organizationId: organization.id, name: 'Media' } },
     update: {},
-    create: { name: 'Media' },
+    create: { name: 'Media', organizationId: organization.id },
   });
 
-  const mgmtDept = await prisma.department.findUnique({ where: { name: 'Management' }});
+  const mgmtDept = await prisma.department.findUnique({
+    where: { organizationId_name: { organizationId: organization.id, name: 'Management' } }
+  });
 
   // 2. Safely Seed SuperAdmin
   const existingSuperAdmin = await prisma.user.findFirst({
@@ -53,6 +61,7 @@ async function main() {
         email: adminEmail,
         password: hashedPassword,
         role: 'SuperAdmin',
+        organizationId: organization.id,
         departmentId: mgmtDept?.id,
         isActive: true,
         mustChangePassword: false,

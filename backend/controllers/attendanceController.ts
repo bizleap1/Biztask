@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import prisma from '../prismaClient';
+import { normalizeRole } from '../utils/rbac';
 import { AuthRequest } from '../middleware/authMiddleware';
 
 const startOfUtcDay = (value = new Date()) => new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
@@ -35,7 +36,10 @@ export const checkOut = async (req: AuthRequest, res: Response) => {
 
 export const getAttendance = async (req: AuthRequest, res: Response) => {
   try {
-    const where: any = { isDeleted: false };
+    const where: any = {
+      isDeleted: false,
+      user: { organizationId: req.user!.organizationId }
+    };
     if (req.user!.role === 'Employee' || req.user!.role === 'DevEmployee' || req.user!.role === 'MediaEmployee') {
       where.userId = req.user!.id;
     } else if (req.query.userId) {
@@ -63,6 +67,18 @@ export const importAttendance = async (req: AuthRequest, res: Response) => {
         continue;
       }
       const workDate = startOfUtcDay(new Date(row.workDate));
+      const user = await prisma.user.findFirst({
+        where: {
+          id: Number(row.userId),
+          organizationId: req.user!.organizationId,
+          isActive: true
+        },
+        select: { id: true }
+      });
+      if (!user) {
+        skipped++;
+        continue;
+      }
       const existing = await prisma.attendance.findFirst({
         where: { userId: Number(row.userId), externalRef: String(row.externalRef), isDeleted: false }
       });
@@ -107,9 +123,13 @@ export const requestLeave = async (req: AuthRequest, res: Response) => {
 
 export const getLeaveRequests = async (req: AuthRequest, res: Response) => {
   try {
-    const privileged = ['SuperAdmin', 'Manager', 'TeamLead'].includes(req.user!.role);
+    const privileged = ['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'].includes(
+      normalizeRole(req.user!.role)
+    );
     const requests = await prisma.leaveRequest.findMany({
-      where: privileged ? {} : { userId: req.user!.id },
+      where: privileged
+        ? { user: { organizationId: req.user!.organizationId } }
+        : { userId: req.user!.id },
       include: { user: { select: { id: true, name: true } }, approver: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' }
     });
@@ -124,7 +144,9 @@ export const decideLeave = async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
     if (!['Approved', 'Rejected'].includes(req.body.status)) return res.status(400).json({ message: 'Status must be Approved or Rejected' });
-    const existing = await prisma.leaveRequest.findUnique({ where: { id } });
+    const existing = await prisma.leaveRequest.findFirst({
+      where: { id, user: { organizationId: req.user!.organizationId } }
+    });
     if (!existing) return res.status(404).json({ message: 'Leave request not found' });
     if (existing.status !== 'Pending') return res.status(409).json({ message: 'Leave request already decided' });
     const leave = await prisma.leaveRequest.update({

@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.bulkDeleteActivityLogs = exports.deleteActivityLog = exports.getMyActivityLogs = exports.getActivityLogs = void 0;
+const rbac_1 = require("../utils/rbac");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @desc    Get activity logs (Admin/Manager)
 // @route   GET /api/activity-logs
@@ -13,7 +14,10 @@ const getActivityLogs = async (req, res) => {
         const { userId, action, entityType, startDate, endDate, search, page = '1', limit = '20' } = req.query;
         const { role } = req.user;
         // Employees shouldn't access this route, it's guarded by roleMiddleware
-        let whereClause = { isDeleted: false };
+        let whereClause = {
+            isDeleted: false,
+            user: { organizationId: req.user.organizationId }
+        };
         if (userId)
             whereClause.userId = Number(userId);
         if (action)
@@ -84,10 +88,16 @@ exports.getMyActivityLogs = getMyActivityLogs;
 // @access  Private
 const deleteActivityLog = async (req, res) => {
     try {
-        const log = await prismaClient_1.default.activityLog.findUnique({ where: { id: Number(req.params.id) } });
+        const log = await prismaClient_1.default.activityLog.findFirst({
+            where: {
+                id: Number(req.params.id),
+                user: { organizationId: req.user.organizationId }
+            }
+        });
         if (!log)
             return res.status(404).json({ message: 'Log not found' });
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager' && log.userId !== req.user.id) {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+            log.userId !== req.user.id) {
             return res.status(403).json({ message: 'Not authorized' });
         }
         await prismaClient_1.default.activityLog.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
@@ -105,11 +115,11 @@ exports.deleteActivityLog = deleteActivityLog;
 const bulkDeleteActivityLogs = async (req, res) => {
     try {
         const { ids } = req.body;
-        let whereClause = {};
+        let whereClause = { user: { organizationId: req.user.organizationId } };
         if (ids && Array.isArray(ids) && ids.length > 0) {
             whereClause.id = { in: ids };
         }
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager') {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
             whereClause.userId = req.user.id;
         }
         const deleted = await prismaClient_1.default.activityLog.updateMany({ where: whereClause, data: { isDeleted: true } });

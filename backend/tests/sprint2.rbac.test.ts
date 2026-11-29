@@ -20,11 +20,13 @@ const JWT_SECRET = 'test-secret-key-min-32-chars-long!!';
 const mockPrisma = vi.hoisted(() => ({
   user: {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     update: vi.fn(),
   },
   team: {
     findMany: vi.fn(),
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     updateMany: vi.fn(),
@@ -34,6 +36,9 @@ const mockPrisma = vi.hoisted(() => ({
     create: vi.fn(),
     upsert: vi.fn(),
     delete: vi.fn(),
+  },
+  department: {
+    findFirst: vi.fn(),
   },
   activityLog: {
     create: vi.fn().mockResolvedValue({ id: 1 }),
@@ -51,7 +56,7 @@ vi.mock('../middleware/authMiddleware', () => ({
     }
     try {
       const decoded = jwt.verify(auth.slice(7), JWT_SECRET) as any;
-      req.user = { id: decoded.id, role: decoded.role, tokenVersion: decoded.tv ?? 0 };
+      req.user = { id: decoded.id, role: decoded.role, organizationId: 1, tokenVersion: decoded.tv ?? 0 };
       next();
     } catch {
       return res.status(401).json({ message: 'Token invalid' });
@@ -76,7 +81,9 @@ const buildApp = () => {
 describe('RBAC — role definitions', () => {
   it('CANONICAL_ROLES contains expected roles', () => {
     expect(CANONICAL_ROLES).toContain('SuperAdmin');
-    expect(CANONICAL_ROLES).toContain('Manager');
+    expect(CANONICAL_ROLES).toContain('Admin');
+    expect(CANONICAL_ROLES).toContain('OperationsManager');
+    expect(CANONICAL_ROLES).toContain('ProjectManager');
     expect(CANONICAL_ROLES).toContain('TeamLead');
     expect(CANONICAL_ROLES).toContain('Employee');
     expect(CANONICAL_ROLES).toContain('ClientUser');
@@ -86,6 +93,7 @@ describe('RBAC — role definitions', () => {
     expect(LEGACY_ROLES).toContain('DevEmployee');
     expect(LEGACY_ROLES).toContain('MediaEmployee');
     expect(LEGACY_ROLES).toContain('Viewer');
+    expect(LEGACY_ROLES).toContain('Manager');
   });
 });
 
@@ -98,9 +106,15 @@ describe('normalizeRole()', () => {
     expect(normalizeRole('MediaEmployee')).toBe('Employee');
   });
 
+  it('normalizes Manager -> OperationsManager', () => {
+    expect(normalizeRole('Manager')).toBe('OperationsManager');
+  });
+
   it('passes through canonical roles unchanged', () => {
     expect(normalizeRole('SuperAdmin')).toBe('SuperAdmin');
-    expect(normalizeRole('Manager')).toBe('Manager');
+    expect(normalizeRole('Admin')).toBe('Admin');
+    expect(normalizeRole('OperationsManager')).toBe('OperationsManager');
+    expect(normalizeRole('ProjectManager')).toBe('ProjectManager');
     expect(normalizeRole('TeamLead')).toBe('TeamLead');
     expect(normalizeRole('Employee')).toBe('Employee');
     expect(normalizeRole('ClientUser')).toBe('ClientUser');
@@ -119,11 +133,15 @@ describe('roleMatches()', () => {
   it('returns true when legacy role normalizes to match allowedRoles', () => {
     expect(roleMatches('DevEmployee', ['Employee'])).toBe(true);
     expect(roleMatches('MediaEmployee', ['Employee'])).toBe(true);
+    expect(roleMatches('Manager', ['OperationsManager'])).toBe(true);
+    expect(roleMatches('OperationsManager', ['Manager'])).toBe(true);
+    expect(roleMatches('Admin', ['Manager'])).toBe(true);
   });
 
   it('returns false when roles do not match', () => {
     expect(roleMatches('Employee', ['Manager'])).toBe(false);
     expect(roleMatches('DevEmployee', ['Manager'])).toBe(false);
+    expect(roleMatches('ProjectManager', ['Manager'])).toBe(false);
   });
 
   it('SuperAdmin does not match Employee via normalization', () => {
@@ -140,12 +158,18 @@ describe('canGrantRole()', () => {
     expect(canGrantRole('SuperAdmin', 'ClientUser')).toBe(true);
   });
 
-  it('Manager can grant Employee and TeamLead, but not SuperAdmin, Manager, or ClientUser', () => {
-    expect(canGrantRole('Manager', 'Employee')).toBe(true);
-    expect(canGrantRole('Manager', 'TeamLead')).toBe(true);
-    expect(canGrantRole('Manager', 'ClientUser')).toBe(false);
-    expect(canGrantRole('Manager', 'SuperAdmin')).toBe(false);
-    expect(canGrantRole('Manager', 'Manager')).toBe(false);
+  it('Admin can grant organization roles, but not global Admin or SuperAdmin', () => {
+    expect(canGrantRole('Admin', 'OperationsManager')).toBe(true);
+    expect(canGrantRole('Admin', 'ProjectManager')).toBe(true);
+    expect(canGrantRole('Admin', 'Employee')).toBe(true);
+    expect(canGrantRole('Admin', 'ClientUser')).toBe(true);
+    expect(canGrantRole('Admin', 'Admin')).toBe(false);
+    expect(canGrantRole('Admin', 'SuperAdmin')).toBe(false);
+  });
+
+  it('OperationsManager cannot grant roles', () => {
+    expect(canGrantRole('OperationsManager', 'Employee')).toBe(false);
+    expect(canGrantRole('Manager', 'Employee')).toBe(false);
   });
 
   it('Employee cannot grant any role', () => {
@@ -226,7 +250,8 @@ describe('POST /api/teams', () => {
   });
 
   it('returns 201 when Manager creates a team', async () => {
-    mockPrisma.team.findUnique.mockResolvedValueOnce(null);
+    mockPrisma.team.findFirst.mockResolvedValueOnce(null);
+    mockPrisma.department.findFirst.mockResolvedValueOnce({ id: 1 });
     mockPrisma.team.create.mockResolvedValueOnce({
       id: 2, name: 'New Team', departmentId: 1, leadId: null,
     });
@@ -238,6 +263,25 @@ describe('POST /api/teams', () => {
       .send({ name: 'New Team', departmentId: 1 });
     expect(res.status).toBe(201);
     expect(res.body.name).toBe('New Team');
+  });
+});
+
+describe('GET /api/teams organization scope', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('only requests teams from the authenticated user organization', async () => {
+    mockPrisma.team.findMany.mockResolvedValueOnce([]);
+    const token = makeToken({ id: 1, role: 'Manager', tv: 0 });
+    const response = await request(buildApp())
+      .get('/api/teams')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(mockPrisma.team.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ organizationId: 1 })
+      })
+    );
   });
 });
 
@@ -255,8 +299,8 @@ describe('POST /api/teams/:id/members', () => {
   });
 
   it('returns 201 when SuperAdmin adds a valid member', async () => {
-    mockPrisma.team.findUnique.mockResolvedValueOnce({ id: 1, name: 'Dev Team' });
-    mockPrisma.user.findUnique.mockResolvedValueOnce({ id: 3, isActive: true });
+    mockPrisma.team.findFirst.mockResolvedValueOnce({ id: 1, name: 'Dev Team' });
+    mockPrisma.user.findFirst.mockResolvedValueOnce({ id: 3, isActive: true });
     mockPrisma.teamMembership.upsert.mockResolvedValueOnce({ id: 5, teamId: 1, userId: 3, role: 'Member' });
     const token = makeToken({ id: 1, role: 'SuperAdmin', tv: 0 });
     const app = buildApp();
@@ -272,6 +316,7 @@ describe('DELETE /api/teams/:id/members/:userId', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('returns 200 when SuperAdmin removes a member', async () => {
+    mockPrisma.team.findFirst.mockResolvedValueOnce({ id: 1 });
     mockPrisma.teamMembership.delete.mockResolvedValueOnce({ id: 5 });
     mockPrisma.team.updateMany.mockResolvedValueOnce({ count: 0 });
     const token = makeToken({ id: 1, role: 'SuperAdmin', tv: 0 });

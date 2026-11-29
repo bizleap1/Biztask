@@ -27,7 +27,7 @@ const contactSchema = z.object({
 export const getClients = async (req: AuthRequest, res: Response) => {
   try {
     const clients = await prisma.client.findMany({
-      where: { isActive: true },
+      where: { isActive: true, organizationId: req.user!.organizationId },
       include: {
         accountManager: { select: { id: true, name: true, email: true } },
         contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] },
@@ -53,7 +53,7 @@ export const getClientById = async (req: AuthRequest, res: Response) => {
     if (isNaN(id)) return res.status(400).json({ message: 'Invalid client ID' });
 
     const client = await prisma.client.findFirst({
-      where: { id, isActive: true },
+      where: { id, isActive: true, organizationId: req.user!.organizationId },
       include: {
         accountManager: { select: { id: true, name: true, email: true } },
         contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] },
@@ -84,10 +84,22 @@ export const createClient = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
     }
     const data = parsed.data;
+    if (data.accountManagerId) {
+      const manager = await prisma.user.findFirst({
+        where: {
+          id: data.accountManagerId,
+          organizationId: req.user!.organizationId,
+          isActive: true
+        },
+        select: { id: true }
+      });
+      if (!manager) return res.status(400).json({ message: 'Account manager must belong to your organization' });
+    }
 
     const client = await prisma.client.create({
       data: {
         name: data.name,
+        organizationId: req.user!.organizationId,
         companyName: data.companyName ?? null,
         email: data.email || null,
         phone: data.phone ?? null,
@@ -128,10 +140,23 @@ export const updateClient = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
     }
 
-    const existing = await prisma.client.findFirst({ where: { id, isActive: true } });
+    const existing = await prisma.client.findFirst({
+      where: { id, isActive: true, organizationId: req.user!.organizationId }
+    });
     if (!existing) return res.status(404).json({ message: 'Client not found' });
 
     const data = parsed.data;
+    if (data.accountManagerId) {
+      const manager = await prisma.user.findFirst({
+        where: {
+          id: data.accountManagerId,
+          organizationId: req.user!.organizationId,
+          isActive: true
+        },
+        select: { id: true }
+      });
+      if (!manager) return res.status(400).json({ message: 'Account manager must belong to your organization' });
+    }
     const updated = await prisma.client.update({
       where: { id },
       data: {
@@ -171,7 +196,9 @@ export const deleteClient = async (req: AuthRequest, res: Response) => {
     const id = Number(req.params.id);
     if (isNaN(id)) return res.status(400).json({ message: 'Invalid client ID' });
 
-    const existing = await prisma.client.findFirst({ where: { id, isActive: true } });
+    const existing = await prisma.client.findFirst({
+      where: { id, isActive: true, organizationId: req.user!.organizationId }
+    });
     if (!existing) return res.status(404).json({ message: 'Client not found' });
 
     await prisma.client.update({ where: { id }, data: { isActive: false } });
@@ -202,7 +229,9 @@ export const addClientContact = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
     }
 
-    const client = await prisma.client.findFirst({ where: { id: clientId, isActive: true } });
+    const client = await prisma.client.findFirst({
+      where: { id: clientId, isActive: true, organizationId: req.user!.organizationId }
+    });
     if (!client) return res.status(404).json({ message: 'Client not found' });
 
     const contact = await prisma.$transaction(async (tx) => {
@@ -251,7 +280,7 @@ export const getClientMemberships = async (req: AuthRequest, res: Response) => {
   try {
     const clientId = Number(req.params.id);
     const memberships = await prisma.clientMembership.findMany({
-      where: { clientId },
+      where: { clientId, client: { organizationId: req.user!.organizationId } },
       include: { user: { select: { id: true, name: true, email: true, role: true, isActive: true } } },
       orderBy: { createdAt: 'desc' }
     });
@@ -269,7 +298,15 @@ export const addClientMembership = async (req: AuthRequest, res: Response) => {
     if (!Number.isInteger(clientId) || !Number.isInteger(userId)) {
       return res.status(400).json({ message: 'Valid client and user IDs are required' });
     }
-    const user = await prisma.user.findFirst({ where: { id: userId, isActive: true } });
+    const [client, user] = await Promise.all([
+      prisma.client.findFirst({
+        where: { id: clientId, isActive: true, organizationId: req.user!.organizationId }
+      }),
+      prisma.user.findFirst({
+        where: { id: userId, isActive: true, organizationId: req.user!.organizationId }
+      })
+    ]);
+    if (!client) return res.status(404).json({ message: 'Client not found' });
     if (!user) return res.status(404).json({ message: 'Active user not found' });
     const membership = await prisma.clientMembership.upsert({
       where: { clientId_userId: { clientId, userId } },
@@ -295,8 +332,12 @@ export const revokeClientMembership = async (req: AuthRequest, res: Response) =>
   try {
     const clientId = Number(req.params.id);
     const userId = Number(req.params.userId);
-    const membership = await prisma.clientMembership.findUnique({
-      where: { clientId_userId: { clientId, userId } }
+    const membership = await prisma.clientMembership.findFirst({
+      where: {
+        clientId,
+        userId,
+        client: { organizationId: req.user!.organizationId }
+      }
     });
     if (!membership) return res.status(404).json({ message: 'Client membership not found' });
     if (membership.isRevoked) return res.status(409).json({ message: 'Client membership already revoked' });

@@ -108,12 +108,18 @@ const setup = async (req, res) => {
         const { name, email, password } = req.body;
         const salt = await bcryptjs_1.default.genSalt(10);
         const hashedPassword = await bcryptjs_1.default.hash(password, salt);
+        const organization = await prismaClient_1.default.organization.upsert({
+            where: { name: 'Initial Organization' },
+            update: {},
+            create: { name: 'Initial Organization' }
+        });
         const user = await prismaClient_1.default.user.create({
             data: {
                 name,
                 email,
                 password: hashedPassword,
                 role: 'SuperAdmin',
+                organizationId: organization.id,
             },
         });
         const token = generateToken(user.id, user.tokenVersion ?? 0);

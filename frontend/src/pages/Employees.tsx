@@ -33,6 +33,7 @@ export default function Employees() {
 
   const loggedInUser = JSON.parse(sessionStorage.getItem('user') || '{}');
   const isSuperAdmin = loggedInUser.role === 'SuperAdmin';
+  const canManageUsers = isSuperAdmin || loggedInUser.role === 'Admin';
 
   const fetchData = async () => {
     try {
@@ -220,7 +221,12 @@ export default function Employees() {
         >
           <option value="">All Roles</option>
           {isSuperAdmin && <option value="SuperAdmin">SuperAdmin</option>}
-          <option value="Manager">Manager</option>
+          {isSuperAdmin && <option value="Admin">Admin</option>}
+          <option value="OperationsManager">Operations Manager</option>
+          <option value="ProjectManager">Project Manager</option>
+          <option value="TeamLead">Team Leader</option>
+          <option value="Employee">Employee</option>
+          <option value="ClientUser">Client User</option>
           <option value="DevEmployee">DevEmployee</option>
           <option value="MediaEmployee">MediaEmployee</option>
           <option value="Viewer">Viewer</option>
@@ -298,7 +304,7 @@ export default function Employees() {
                       <button onClick={() => openEdit(emp)} className="text-gray-400 hover:text-orange-600 transition-colors" title="Edit">
                         <Edit size={18} />
                       </button>
-                      {isSuperAdmin && emp.id !== loggedInUser.id && (
+                      {canManageUsers && emp.id !== loggedInUser.id && (
                         <>
                           <button 
                             onClick={() => toggleStatus(emp)} 
@@ -357,13 +363,13 @@ export default function Employees() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Role *</label>
                 <select required value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})} className="w-full px-3 py-2 border rounded-md">
                   <option value="">Select Role...</option>
-                  <option value="Manager">Manager</option>
-                  <option value="TeamLead">Team Lead</option>
+                  {isSuperAdmin && <option value="Admin">Admin</option>}
+                  <option value="OperationsManager">Operations Manager</option>
+                  <option value="ProjectManager">Project Manager</option>
+                  <option value="TeamLead">Team Leader</option>
                   <option value="Employee">Employee</option>
-                  <option value="DevEmployee">Development Employee (Legacy)</option>
-                  <option value="MediaEmployee">Media Employee (Legacy)</option>
                   <option value="ClientUser">Client User</option>
-                  <option value="Viewer">Viewer (HR/Other)</option>
+                  {isSuperAdmin && <option value="Viewer">Viewer (Legacy)</option>}
                 </select>
               </div>
               <div>
@@ -413,13 +419,13 @@ export default function Employees() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
                 <select required value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})} className="w-full px-3 py-2 border rounded-md" disabled={selectedEmp.id === loggedInUser.id}>
                   {isSuperAdmin && <option value="SuperAdmin">SuperAdmin</option>}
-                  <option value="Manager">Manager</option>
-                  <option value="TeamLead">Team Lead</option>
+                  {isSuperAdmin && <option value="Admin">Admin</option>}
+                  <option value="OperationsManager">Operations Manager</option>
+                  <option value="ProjectManager">Project Manager</option>
+                  <option value="TeamLead">Team Leader</option>
                   <option value="Employee">Employee</option>
-                  <option value="DevEmployee">Development Employee (Legacy)</option>
-                  <option value="MediaEmployee">Media Employee (Legacy)</option>
                   <option value="ClientUser">Client User</option>
-                  <option value="Viewer">Viewer (HR/Other)</option>
+                  {isSuperAdmin && <option value="Viewer">Viewer (Legacy)</option>}
                 </select>
                 {selectedEmp.id === loggedInUser.id && <span className="text-xs text-gray-400">You cannot edit your own role</span>}
               </div>

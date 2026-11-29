@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { createActivityLog } from '../utils/activityLogUtils';
 import { createNotification } from '../utils/notificationUtils';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { roleMatches } from '../utils/rbac';
 
 import prisma from '../prismaClient';
 
@@ -242,7 +243,7 @@ export const getPendingSubmissions = async (req: AuthRequest, res: Response) => 
       task: { isDeleted: false }
     };
     
-    if (role === 'Manager') {
+    if (roleMatches(role, ['Admin', 'OperationsManager'])) {
       // Manager sees all pending submissions
     }
 
@@ -271,7 +272,8 @@ export const deleteSubmission = async (req: AuthRequest, res: Response) => {
   try {
     const sub = await prisma.taskSubmission.findUnique({ where: { id: Number(req.params.id) } });
     if (!sub) return res.status(404).json({ message: 'Submission not found' });
-    if (req.user!.role !== 'SuperAdmin' && req.user!.role !== 'Manager' && sub.userId !== req.user!.id) {
+    if (!roleMatches(req.user!.role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+      sub.userId !== req.user!.id) {
       return res.status(403).json({ message: 'Not authorized' });
     }
     await prisma.taskSubmission.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
@@ -297,7 +299,7 @@ export const bulkDeleteSubmissions = async (req: AuthRequest, res: Response) => 
     }
 
     const whereClause: any = { id: { in: numericIds }, isDeleted: false };
-    if (req.user!.role !== 'SuperAdmin' && req.user!.role !== 'Manager') {
+    if (!roleMatches(req.user!.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
       whereClause.userId = req.user!.id;
     }
     const deleted = await prisma.taskSubmission.updateMany({ where: whereClause, data: { isDeleted: true } });

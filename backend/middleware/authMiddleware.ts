@@ -10,6 +10,7 @@ export interface AuthRequest extends Request {
     email: string;
     role: string;
     departmentId: number | null;
+    organizationId: number;
     isActive: boolean;
     mustChangePassword: boolean;
     tokenVersion: number;
@@ -25,6 +26,11 @@ export const getJwtSecret = (): string => {
 };
 
 export const protect = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.user) {
+    next();
+    return;
+  }
+
   let token = req.cookies?.token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
@@ -43,6 +49,7 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
           email: true,
           role: true,
           departmentId: true,
+          organizationId: true,
           isActive: true,
           mustChangePassword: true,
           tokenVersion: true,

@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.bulkDeleteSubmissions = exports.deleteSubmission = exports.getPendingSubmissions = exports.rejectSubmission = exports.approveSubmission = exports.submitTask = void 0;
 const activityLogUtils_1 = require("../utils/activityLogUtils");
 const notificationUtils_1 = require("../utils/notificationUtils");
+const rbac_1 = require("../utils/rbac");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @desc    Submit a task for review
 // @route   POST /api/tasks/:taskId/submit
@@ -221,7 +222,7 @@ const getPendingSubmissions = async (req, res) => {
             isDeleted: false,
             task: { isDeleted: false }
         };
-        if (role === 'Manager') {
+        if ((0, rbac_1.roleMatches)(role, ['Admin', 'OperationsManager'])) {
             // Manager sees all pending submissions
         }
         const submissions = await prismaClient_1.default.taskSubmission.findMany({
@@ -250,7 +251,8 @@ const deleteSubmission = async (req, res) => {
         const sub = await prismaClient_1.default.taskSubmission.findUnique({ where: { id: Number(req.params.id) } });
         if (!sub)
             return res.status(404).json({ message: 'Submission not found' });
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager' && sub.userId !== req.user.id) {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager']) &&
+            sub.userId !== req.user.id) {
             return res.status(403).json({ message: 'Not authorized' });
         }
         await prismaClient_1.default.taskSubmission.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
@@ -276,7 +278,7 @@ const bulkDeleteSubmissions = async (req, res) => {
             return res.status(400).json({ message: 'Valid submission IDs are required' });
         }
         const whereClause = { id: { in: numericIds }, isDeleted: false };
-        if (req.user.role !== 'SuperAdmin' && req.user.role !== 'Manager') {
+        if (!(0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager'])) {
             whereClause.userId = req.user.id;
         }
         const deleted = await prismaClient_1.default.taskSubmission.updateMany({ where: whereClause, data: { isDeleted: true } });

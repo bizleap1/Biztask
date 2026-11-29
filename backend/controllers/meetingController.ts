@@ -1,10 +1,12 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import prisma from '../prismaClient';
+import { roleMatches } from '../utils/rbac';
 import { createActivityLog } from '../utils/activityLogUtils';
 import { createNotification } from '../utils/notificationUtils';
 
-const canManageMeetings = (role: string) => ['SuperAdmin', 'Manager', 'TeamLead'].includes(role);
+const canManageMeetings = (role: string) =>
+  roleMatches(role, ['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead']);
 
 const meetingInclude = {
   organizer: { select: { id: true, name: true, email: true } },
@@ -16,7 +18,10 @@ const meetingInclude = {
 
 export const getMeetings = async (req: AuthRequest, res: Response) => {
   try {
-    const where: any = { isDeleted: false };
+    const where: any = {
+      isDeleted: false,
+      organizer: { organizationId: req.user!.organizationId }
+    };
     const now = new Date();
     if (req.query.view === 'today') {
       const tomorrow = new Date(now);
@@ -52,6 +57,7 @@ export const getMeetingById = async (req: AuthRequest, res: Response) => {
       where: {
         id,
         isDeleted: false,
+        organizer: { organizationId: req.user!.organizationId },
         ...(canManageMeetings(req.user!.role) ? {} : { attendees: { some: { userId: req.user!.id } } })
       },
       include: meetingInclude
@@ -76,6 +82,19 @@ export const createMeeting = async (req: AuthRequest, res: Response) => {
     const ids = Array.isArray(attendeeIds)
       ? [...new Set(attendeeIds.map((value: unknown) => Number(value)).filter((value: number) => Number.isInteger(value)))]
       : [];
+    if (clientId) {
+      const client = await prisma.client.findFirst({
+        where: { id: Number(clientId), organizationId: req.user!.organizationId, isActive: true },
+        select: { id: true }
+      });
+      if (!client) return res.status(400).json({ message: 'Client must belong to your organization' });
+    }
+    if (ids.length > 0) {
+      const attendees = await prisma.user.count({
+        where: { id: { in: ids }, organizationId: req.user!.organizationId, isActive: true }
+      });
+      if (attendees !== ids.length) return res.status(400).json({ message: 'All attendees must belong to your organization' });
+    }
     const meeting = await prisma.meeting.create({
       data: {
         title: String(title).trim(),
@@ -112,11 +131,24 @@ export const createMeeting = async (req: AuthRequest, res: Response) => {
 export const updateMeeting = async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
-    const existing = await prisma.meeting.findFirst({ where: { id, isDeleted: false } });
+    const existing = await prisma.meeting.findFirst({
+      where: {
+        id,
+        isDeleted: false,
+        organizer: { organizationId: req.user!.organizationId }
+      }
+    });
     if (!existing) return res.status(404).json({ message: 'Meeting not found' });
     if (existing.organizerId !== req.user!.id && req.user!.role !== 'SuperAdmin') return res.status(403).json({ message: 'Only the organizer or SuperAdmin can update this meeting' });
 
     const { title, description, agenda, startAt, durationMinutes, locationLink, clientId, repeatWeekly, status, attendeeIds } = req.body;
+    if (clientId) {
+      const client = await prisma.client.findFirst({
+        where: { id: Number(clientId), organizationId: req.user!.organizationId, isActive: true },
+        select: { id: true }
+      });
+      if (!client) return res.status(400).json({ message: 'Client must belong to your organization' });
+    }
     await prisma.meeting.update({
       where: { id },
       data: {
@@ -133,6 +165,10 @@ export const updateMeeting = async (req: AuthRequest, res: Response) => {
     });
     if (Array.isArray(attendeeIds)) {
       const ids = [...new Set(attendeeIds.map((value: unknown) => Number(value)).filter((value: number) => Number.isInteger(value)))];
+      const attendees = await prisma.user.count({
+        where: { id: { in: ids }, organizationId: req.user!.organizationId, isActive: true }
+      });
+      if (attendees !== ids.length) return res.status(400).json({ message: 'All attendees must belong to your organization' });
       await prisma.meetingAttendee.deleteMany({ where: { meetingId: id } });
       await prisma.meetingAttendee.createMany({ data: ids.map((userId: number) => ({ meetingId: id, userId })) });
     }
@@ -150,7 +186,13 @@ export const saveMeetingMinutes = async (req: AuthRequest, res: Response) => {
     const meetingId = Number(req.params.id);
     const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
     if (!content) return res.status(400).json({ message: 'Meeting minutes content is required' });
-    const meeting = await prisma.meeting.findFirst({ where: { id: meetingId, isDeleted: false } });
+    const meeting = await prisma.meeting.findFirst({
+      where: {
+        id: meetingId,
+        isDeleted: false,
+        organizer: { organizationId: req.user!.organizationId }
+      }
+    });
     if (!meeting) return res.status(404).json({ message: 'Meeting not found' });
     const minute = await prisma.meetingMinute.create({ data: { meetingId, content, recordedById: req.user!.id }, include: { recordedBy: { select: { id: true, name: true } } } });
     res.status(201).json(minute);
@@ -165,7 +207,13 @@ export const createMeetingActionItem = async (req: AuthRequest, res: Response) =
     const meetingId = Number(req.params.id);
     const { title, description, assigneeId, dueDate } = req.body;
     if (!title) return res.status(400).json({ message: 'Action item title is required' });
-    const meeting = await prisma.meeting.findFirst({ where: { id: meetingId, isDeleted: false } });
+    const meeting = await prisma.meeting.findFirst({
+      where: {
+        id: meetingId,
+        isDeleted: false,
+        organizer: { organizationId: req.user!.organizationId }
+      }
+    });
     if (!meeting) return res.status(404).json({ message: 'Meeting not found' });
     const item = await prisma.meetingActionItem.create({
       data: {
@@ -188,19 +236,31 @@ export const convertMeetingActionItemToTask = async (req: AuthRequest, res: Resp
   try {
     const meetingId = Number(req.params.id);
     const itemId = Number(req.params.itemId);
-    const item = await prisma.meetingActionItem.findFirst({ where: { id: itemId, meetingId } });
+    const item = await prisma.meetingActionItem.findFirst({
+      where: {
+        id: itemId,
+        meetingId,
+        meeting: { organizer: { organizationId: req.user!.organizationId } }
+      }
+    });
     if (!item) return res.status(404).json({ message: 'Action item not found' });
     if (item.taskId) return res.status(409).json({ message: 'Action item has already been converted', taskId: item.taskId });
 
-    const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
+    const meeting = await prisma.meeting.findFirst({
+      where: { id: meetingId, organizer: { organizationId: req.user!.organizationId } }
+    });
     if (!meeting) return res.status(404).json({ message: 'Meeting not found' });
     const assigneeId = item.assigneeId || meeting.organizerId;
-    const assignee = await prisma.user.findUnique({ where: { id: assigneeId }, select: { departmentId: true } });
+    const assignee = await prisma.user.findFirst({
+      where: { id: assigneeId, organizationId: req.user!.organizationId },
+      select: { departmentId: true }
+    });
     if (!assignee?.departmentId) return res.status(400).json({ message: 'Assign the action item to a user with a department before conversion' });
 
     const task = await prisma.task.create({
       data: {
         title: item.title,
+        organizationId: req.user!.organizationId,
         description: item.description || `Action item from meeting: ${meeting.title}`,
         category: 'Meeting Action',
         departmentId: assignee.departmentId,

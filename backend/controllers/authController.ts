@@ -118,6 +118,11 @@ export const setup = async (req: Request, res: Response) => {
     const { name, email, password } = req.body;
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
+    const organization = await prisma.organization.upsert({
+      where: { name: 'Initial Organization' },
+      update: {},
+      create: { name: 'Initial Organization' }
+    });
 
     const user = await prisma.user.create({
       data: {
@@ -125,6 +130,7 @@ export const setup = async (req: Request, res: Response) => {
         email,
         password: hashedPassword,
         role: 'SuperAdmin',
+        organizationId: organization.id,
       },
     });
 

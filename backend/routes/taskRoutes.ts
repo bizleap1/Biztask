@@ -25,10 +25,10 @@ router.delete('/bulk', protect, bulkDeleteTasks as any);
 // Routes for SuperAdmin and Manager
 router.route('/')
   .get(protect, getTasks as any)
-  .post(protect, authorizeRoles('SuperAdmin', 'Manager', 'DevEmployee', 'MediaEmployee'), createTask as any);
+  .post(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'DevEmployee', 'MediaEmployee'), createTask as any);
 
 router.route('/:id')
-  .put(protect, authorizeRoles('SuperAdmin', 'Manager', 'DevEmployee', 'MediaEmployee'), updateTask as any)
+  .put(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'DevEmployee', 'MediaEmployee'), updateTask as any)
   .delete(protect, authorizeRoles('SuperAdmin', 'Manager', 'DevEmployee', 'MediaEmployee'), deleteTask as any);
 
 export default router;

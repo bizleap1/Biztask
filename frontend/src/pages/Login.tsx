@@ -3,6 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Logo from '../components/Logo';
 import api from '../services/api';
+import { getRoleHome, normalizeRole } from '../utils/roles';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -69,7 +70,7 @@ export default function Login() {
         id: data.id,
         name: data.name,
         email: data.email,
-        role: data.role,
+        role: normalizeRole(data.role),
         departmentId: data.departmentId,
         designation: data.designation,
         status: data.status,
@@ -80,7 +81,7 @@ export default function Login() {
       if (data.mustChangePassword) {
         navigate('/change-password');
       } else {
-        navigate('/dashboard');
+        navigate(getRoleHome(data.role));
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to login');
