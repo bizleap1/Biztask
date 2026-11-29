@@ -1,35 +1,42 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Employees from './pages/Employees.tsx';
-import ChangePassword from './pages/ChangePassword';
-import Tasks from './pages/Tasks';
-import AssignTask from './pages/AssignTask';
-import MyTasks from './pages/MyTasks';
-import TaskDetails from './pages/TaskDetails';
-import ReviewSubmissions from './pages/ReviewSubmissions';
-import MyDailyReports from './pages/MyDailyReports';
-import DailyReports from './pages/DailyReports';
-import Notifications from './pages/Notifications';
-import ActivityLogs from './pages/ActivityLogs';
-import Teams from './pages/Teams';
-import ContentCalendar from './pages/ContentCalendar';
-import Settings from './pages/Settings';
-import Clients from './pages/Clients';
-import ProjectAssignments from './pages/ProjectAssignments';
-import Analytics from './pages/Analytics';
-import Reminders from './pages/Reminders';
-import Meetings from './pages/Meetings';
-import SalesPipeline from './pages/SalesPipeline';
-import Finance from './pages/Finance';
-import Attendance from './pages/Attendance';
-import ClientPortal from './pages/ClientPortal';
 import { AuthGuard } from './components/AuthGuard';
+
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Employees = lazy(() => import('./pages/Employees'));
+const ChangePassword = lazy(() => import('./pages/ChangePassword'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const AssignTask = lazy(() => import('./pages/AssignTask'));
+const MyTasks = lazy(() => import('./pages/MyTasks'));
+const TaskDetails = lazy(() => import('./pages/TaskDetails'));
+const ReviewSubmissions = lazy(() => import('./pages/ReviewSubmissions'));
+const MyDailyReports = lazy(() => import('./pages/MyDailyReports'));
+const DailyReports = lazy(() => import('./pages/DailyReports'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const ActivityLogs = lazy(() => import('./pages/ActivityLogs'));
+const Teams = lazy(() => import('./pages/Teams'));
+const ContentCalendar = lazy(() => import('./pages/ContentCalendar'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Clients = lazy(() => import('./pages/Clients'));
+const ProjectAssignments = lazy(() => import('./pages/ProjectAssignments'));
+const Analytics = lazy(() => import('./pages/Analytics'));
+const Reminders = lazy(() => import('./pages/Reminders'));
+const Meetings = lazy(() => import('./pages/Meetings'));
+const SalesPipeline = lazy(() => import('./pages/SalesPipeline'));
+const Finance = lazy(() => import('./pages/Finance'));
+const Attendance = lazy(() => import('./pages/Attendance'));
+const ClientPortal = lazy(() => import('./pages/ClientPortal'));
 
 function App() {
   return (
-    <Routes>
+    <Suspense fallback={
+      <div role="status" aria-label="Loading page" className="grid min-h-screen place-items-center bg-[var(--color-bg-main)]">
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
+      </div>
+    }>
+      <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/change-password" element={
         <AuthGuard>
@@ -144,7 +151,8 @@ function App() {
         } />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 

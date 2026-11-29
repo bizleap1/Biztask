@@ -1,11 +1,12 @@
-import AdminDashboard from './dashboards/AdminDashboard';
-import ManagerDashboard from './dashboards/ManagerDashboard';
-import EmployeeDashboard from './dashboards/EmployeeDashboard';
-import HrDashboard from './dashboards/HrDashboard';
-import ClientPortal from './ClientPortal';
-import OrganizationAdminDashboard from './dashboards/OrganizationAdminDashboard';
-import ProjectManagerDashboard from './dashboards/ProjectManagerDashboard';
-import TeamLeadDashboard from './dashboards/TeamLeadDashboard';
+import { lazy } from 'react';
+const AdminDashboard = lazy(() => import('./dashboards/AdminDashboard'));
+const ManagerDashboard = lazy(() => import('./dashboards/ManagerDashboard'));
+const EmployeeDashboard = lazy(() => import('./dashboards/EmployeeDashboard'));
+const HrDashboard = lazy(() => import('./dashboards/HrDashboard'));
+const ClientPortal = lazy(() => import('./ClientPortal'));
+const OrganizationAdminDashboard = lazy(() => import('./dashboards/OrganizationAdminDashboard'));
+const ProjectManagerDashboard = lazy(() => import('./dashboards/ProjectManagerDashboard'));
+const TeamLeadDashboard = lazy(() => import('./dashboards/TeamLeadDashboard'));
 import { normalizeRole } from '../utils/roles';
 
 export default function Dashboard() {

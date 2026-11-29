@@ -206,7 +206,7 @@ export default function Clients() {
     e.preventDefault();
     if (!memberClientId || !memberForm.userId) return;
     try {
-      await api.post(`/clients/${memberClientId}/members`, {
+      await api.post(`/clients/${memberClientId}/memberships`, {
         userId: Number(memberForm.userId),
         role: memberForm.role,
       });
@@ -221,7 +221,7 @@ export default function Clients() {
   const handleRevokeMembership = async (clientId: number, userId: number, userName: string) => {
     if (!window.confirm(`Revoke portal access for ${userName}?`)) return;
     try {
-      await api.delete(`/clients/${clientId}/members/${userId}`);
+      await api.delete(`/clients/${clientId}/memberships/${userId}`);
       fetchData();
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to revoke portal access');

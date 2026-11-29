@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Outlet, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, CheckSquare, FileText, Settings, LogOut, Users, Activity, Menu, X, Calendar, Briefcase, BarChart3, BellRing, TrendingUp, WalletCards, Clock } from 'lucide-react';
-import NotificationBell from './NotificationBell';
 import Logo from './Logo';
-import api from '../services/api';
 import { normalizeRole } from '../utils/roles';
+
+const NotificationBell = lazy(() => import('./NotificationBell'));
 
 export default function Layout() {
   const navigate = useNavigate();
@@ -21,6 +21,7 @@ export default function Layout() {
 
   const handleLogout = async () => {
     try {
+      const { default: api } = await import('../services/api');
       await api.post('/auth/logout');
     } catch (error) {
       console.error('Logout error', error);
@@ -192,7 +193,11 @@ export default function Layout() {
             </h2>
           </div>
           <div className="flex items-center gap-4">
-              {role !== 'ClientUser' && <NotificationBell />}
+              {role !== 'ClientUser' && (
+                <Suspense fallback={<span className="inline-block h-9 w-9" />}>
+                  <NotificationBell />
+                </Suspense>
+              )}
           </div>
         </header>
         <div className="flex-1 overflow-y-auto p-4 md:p-8">
