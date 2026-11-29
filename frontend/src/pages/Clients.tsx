@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Briefcase, Plus, Edit, Trash2, UserPlus, FolderPlus, ChevronDown, ChevronUp, Mail, Phone } from 'lucide-react';
+import { Briefcase, Plus, Edit, Trash2, UserPlus, FolderPlus, ChevronDown, ChevronUp, Mail, Phone, Key } from 'lucide-react';
 import api from '../services/api';
 
 interface ClientContact {
@@ -20,6 +20,12 @@ interface Project {
   department?: { id: number; name: string } | null;
 }
 
+interface ClientMembership {
+  id: number;
+  role: string;
+  user: { id: number; name: string; email: string; role: string };
+}
+
 interface Client {
   id: number;
   name: string;
@@ -32,6 +38,7 @@ interface Client {
   accountManager?: { id: number; name: string; email: string } | null;
   contacts: ClientContact[];
   projects: Project[];
+  memberships?: ClientMembership[];
   _count?: { projects: number; tasks: number };
 }
 
@@ -74,6 +81,11 @@ export default function Clients() {
   const [projectClientId, setProjectClientId] = useState<number | null>(null);
   const [projectForm, setProjectForm] = useState({ name: '', description: '', departmentId: '', status: 'Active' });
 
+  // Portal Membership Modal
+  const [memberClientId, setMemberClientId] = useState<number | null>(null);
+  const [memberForm, setMemberForm] = useState({ userId: '', role: 'Member' });
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
@@ -83,7 +95,9 @@ export default function Clients() {
         api.get('/users/departments'),
       ]);
       setClients(clientsRes.data);
-      setManagers(usersRes.data.filter((u: any) => u.isActive));
+      const activeUsers = usersRes.data.filter((u: any) => u.isActive);
+      setManagers(activeUsers);
+      setAllUsers(activeUsers);
       setDepartments(deptsRes.data);
     } catch (err) {
       console.error('Failed to load clients', err);
@@ -188,6 +202,32 @@ export default function Clients() {
     }
   };
 
+  const handleGrantMembership = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!memberClientId || !memberForm.userId) return;
+    try {
+      await api.post(`/clients/${memberClientId}/members`, {
+        userId: Number(memberForm.userId),
+        role: memberForm.role,
+      });
+      setMemberClientId(null);
+      setMemberForm({ userId: '', role: 'Member' });
+      fetchData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to grant portal access');
+    }
+  };
+
+  const handleRevokeMembership = async (clientId: number, userId: number, userName: string) => {
+    if (!window.confirm(`Revoke portal access for ${userName}?`)) return;
+    try {
+      await api.delete(`/clients/${clientId}/members/${userId}`);
+      fetchData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to revoke portal access');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -245,6 +285,13 @@ export default function Clients() {
                   {isAdminOrManager && (
                     <>
                       <button
+                        onClick={e => { e.stopPropagation(); setMemberClientId(client.id); }}
+                        className="p-2 rounded-lg text-purple-600 hover:bg-purple-50"
+                        title="Grant Portal Access"
+                      >
+                        <Key size={16} />
+                      </button>
+                      <button
                         onClick={e => { e.stopPropagation(); setContactClientId(client.id); }}
                         className="p-2 rounded-lg text-indigo-600 hover:bg-indigo-50"
                         title="Add Contact"
@@ -279,10 +326,20 @@ export default function Clients() {
               </div>
 
               {expandedClientId === client.id && (
-                <div className="border-t border-gray-100 px-4 py-4 grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-50/40">
+                <div className="border-t border-gray-100 px-4 py-4 grid grid-cols-1 md:grid-cols-3 gap-6 bg-gray-50/40">
                   {/* Contacts */}
                   <div>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Contacts</h3>
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Contacts</h3>
+                      {isAdminOrManager && (
+                        <button
+                          onClick={() => setContactClientId(client.id)}
+                          className="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-1"
+                        >
+                          <Plus size={12} /> Add
+                        </button>
+                      )}
+                    </div>
                     {client.contacts.length === 0 ? (
                       <p className="text-sm text-gray-400">No contacts added.</p>
                     ) : (
@@ -312,7 +369,17 @@ export default function Clients() {
 
                   {/* Projects */}
                   <div>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Projects</h3>
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Projects</h3>
+                      {isAdminOrManager && (
+                        <button
+                          onClick={() => setProjectClientId(client.id)}
+                          className="text-xs text-emerald-600 hover:text-emerald-800 font-medium flex items-center gap-1"
+                        >
+                          <Plus size={12} /> Add
+                        </button>
+                      )}
+                    </div>
                     {client.projects.length === 0 ? (
                       <p className="text-sm text-gray-400">No projects yet.</p>
                     ) : (
@@ -324,6 +391,49 @@ export default function Clients() {
                               {p.description && <p className="text-xs text-gray-500 line-clamp-1">{p.description}</p>}
                             </div>
                             <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">{p.status}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Portal Logins (Client Users) */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 flex items-center gap-1">
+                        <Key size={12} className="text-purple-600" /> Portal Users
+                      </h3>
+                      {isAdminOrManager && (
+                        <button
+                          onClick={() => setMemberClientId(client.id)}
+                          className="text-xs text-purple-600 hover:text-purple-800 font-medium flex items-center gap-1"
+                        >
+                          <Plus size={12} /> Grant
+                        </button>
+                      )}
+                    </div>
+                    {!client.memberships || client.memberships.length === 0 ? (
+                      <p className="text-sm text-gray-400">No portal accounts linked yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {client.memberships.map(m => (
+                          <div key={m.id} className="bg-white p-3 rounded-lg border border-purple-100 flex items-center justify-between shadow-sm">
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{m.user?.name || 'Unknown User'}</p>
+                              <p className="text-xs text-gray-500">{m.user?.email}</p>
+                              <span className="inline-block mt-1 text-[10px] font-medium bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded">
+                                {m.role} · {m.user?.role}
+                              </span>
+                            </div>
+                            {isAdminOrManager && (
+                              <button
+                                onClick={() => handleRevokeMembership(client.id, m.user.id, m.user.name)}
+                                className="text-red-400 hover:text-red-600 p-1"
+                                title="Revoke Portal Access"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -458,6 +568,85 @@ export default function Clients() {
                 </div>
               </div>
               <button type="submit" className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg">Create Project</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Grant Portal Access Modal */}
+      {memberClientId !== null && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 relative">
+            <button onClick={() => setMemberClientId(null)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600">&times;</button>
+            <div className="flex items-center gap-2 mb-4">
+              <div className="p-2 rounded-lg bg-purple-100 text-purple-700">
+                <Key size={20} />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Grant Portal Access</h2>
+                <p className="text-xs text-gray-500">Allow a client user to access this client's portal.</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleGrantMembership} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Select User *</label>
+                <select
+                  required
+                  value={memberForm.userId}
+                  onChange={e => setMemberForm({ ...memberForm, userId: e.target.value })}
+                  className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-purple-500 text-sm"
+                >
+                  <option value="">— Select an account —</option>
+                  <optgroup label="Client Users (Recommended)">
+                    {allUsers
+                      .filter(u => u.role === 'ClientUser')
+                      .map(u => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.email})
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="Other Team Members">
+                    {allUsers
+                      .filter(u => u.role !== 'ClientUser')
+                      .map(u => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.role} — {u.email})
+                        </option>
+                      ))}
+                  </optgroup>
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  Don't see the client user? Create them first in <strong>Employees / Team</strong> with role <strong>Client User</strong>.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Portal Permission Level</label>
+                <select
+                  value={memberForm.role}
+                  onChange={e => setMemberForm({ ...memberForm, role: e.target.value })}
+                  className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-purple-500 text-sm"
+                >
+                  <option value="Member">Member (View tasks, invoices & submit requests)</option>
+                  <option value="Owner">Owner (Primary client administrator)</option>
+                </select>
+              </div>
+
+              <div className="bg-purple-50 p-3 rounded-lg text-xs text-purple-800 space-y-1">
+                <p className="font-semibold">What will this user see?</p>
+                <p>• Only tasks assigned to this client with <strong>Client Visible</strong> turned on.</p>
+                <p>• Only invoices and published reports created for this client account.</p>
+                <p>• They cannot see internal chat, other clients, or employee daily reports.</p>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition-colors shadow-sm"
+              >
+                Grant Access
+              </button>
             </form>
           </div>
         </div>

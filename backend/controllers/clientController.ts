@@ -32,6 +32,10 @@ export const getClients = async (req: AuthRequest, res: Response) => {
         accountManager: { select: { id: true, name: true, email: true } },
         contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] },
         projects: { where: { isActive: true }, select: { id: true, name: true, status: true } },
+        memberships: {
+          where: { isRevoked: false },
+          include: { user: { select: { id: true, name: true, email: true, role: true } } },
+        },
         _count: { select: { projects: true, tasks: true } },
       },
       orderBy: { name: 'asc' },
