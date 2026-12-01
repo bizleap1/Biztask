@@ -24,6 +24,20 @@ const contactSchema = z.object({
   isPrimary: z.boolean().default(false),
 });
 
+export const getClientOptions = async (req: AuthRequest, res: Response) => {
+  try {
+    const clients = await prisma.client.findMany({
+      where: { isActive: true, organizationId: req.user!.organizationId },
+      select: { id: true, name: true, companyName: true },
+      orderBy: { name: 'asc' },
+    });
+    res.json(clients);
+  } catch (error) {
+    console.error('Get Client Options Error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
 export const getClients = async (req: AuthRequest, res: Response) => {
   try {
     const clients = await prisma.client.findMany({

@@ -1,10 +1,11 @@
 import { Response } from 'express';
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { createActivityLog } from '../utils/activityLogUtils';
 import { createNotification } from '../utils/notificationUtils';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { canGrantRole, roleMatches } from '../utils/rbac';
+import { invalidateAuthUserCache, invalidateDashboardCache } from '../utils/cache';
 
 import prisma from '../prismaClient';
 
@@ -114,6 +115,31 @@ export const deleteDepartment = async (req: AuthRequest, res: Response) => {
   }
 };
 
+export const getAssignableUsers = async (req: AuthRequest, res: Response) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: {
+        organizationId: req.user!.organizationId,
+        isActive: true,
+        role: { notIn: ['SuperAdmin', 'ClientUser'] }
+      },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        departmentId: true,
+        designation: true,
+        isActive: true,
+      },
+      orderBy: { name: 'asc' }
+    });
+    res.status(200).json(users);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
 // @desc    Get all users
 export const getUsers = async (req: AuthRequest, res: Response) => {
   try {
@@ -122,7 +148,7 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
       role: { not: 'SuperAdmin' },
       organizationId: req.user!.organizationId
     };
-    if (req.user?.role === 'Employee' || req.user?.role === 'DevEmployee' || req.user?.role === 'MediaEmployee') {
+    if (req.user?.role === 'Employee' || req.user?.role === 'DevEmployee' || req.user?.role === 'MediaEmployee' || req.user?.role === 'SocialMediaManager') {
       whereClause.id = req.user.id;
     } else if (req.user?.role === 'TeamLead') {
       whereClause.teamMemberships = {
@@ -247,7 +273,7 @@ export const createUser = async (req: AuthRequest, res: Response) => {
 
     let assignedDepartmentId = departmentId ? Number(departmentId) : null;
     if (!assignedDepartmentId) {
-      const deptName = role === 'DevEmployee' ? 'Development' : role === 'MediaEmployee' ? 'Media' : null;
+      const deptName = role === 'DevEmployee' ? 'Development' : (role === 'MediaEmployee' || role === 'SocialMediaManager') ? 'Media' : null;
       if (deptName) {
         const dept = await prisma.department.findFirst({
           where: { name: deptName, organizationId: req.user!.organizationId }
@@ -350,7 +376,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     
     // Auto-update department if role changed and no department explicitly passed
     if (departmentId === undefined && role && role !== user.role) {
-      const deptName = role === 'DevEmployee' ? 'Development' : role === 'MediaEmployee' ? 'Media' : null;
+      const deptName = role === 'DevEmployee' ? 'Development' : (role === 'MediaEmployee' || role === 'SocialMediaManager') ? 'Media' : null;
       if (deptName) {
         const dept = await prisma.department.findFirst({
           where: { name: deptName, organizationId: req.user!.organizationId }
@@ -385,6 +411,9 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
         isActive: true,
       }
     });
+
+    invalidateAuthUserCache(updatedUser.id);
+    invalidateDashboardCache(req.user!.organizationId);
 
     await createActivityLog({
       userId: req.user!.id,
@@ -434,6 +463,8 @@ export const deactivateUser = async (req: AuthRequest, res: Response) => {
       where: { id: userId, organizationId: req.user!.organizationId },
       data: { isActive: false, tokenVersion: { increment: 1 } },
     });
+    invalidateAuthUserCache(updatedUser.id);
+    invalidateDashboardCache(req.user!.organizationId);
     
     await createActivityLog({
       userId: req.user!.id,
@@ -479,6 +510,8 @@ export const activateUser = async (req: AuthRequest, res: Response) => {
       where: { id: userId, organizationId: req.user!.organizationId },
       data: { isActive: true },
     });
+    invalidateAuthUserCache(userId);
+    invalidateDashboardCache(req.user!.organizationId);
     res.json({ message: 'User activated successfully' });
   } catch (error) {
     console.error(error);
@@ -546,6 +579,8 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
         where: { id: userId }
       });
     });
+    invalidateAuthUserCache(userId);
+    invalidateDashboardCache(req.user!.organizationId);
     
     await createActivityLog({
       userId: req.user!.id,

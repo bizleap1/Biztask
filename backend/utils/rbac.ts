@@ -4,6 +4,7 @@ export const CANONICAL_ROLES = [
   'OperationsManager',
   'ProjectManager',
   'TeamLead',
+  'SocialMediaManager',
   'Employee',
   'ClientUser',
 ] as const;
@@ -53,7 +54,7 @@ export function canGrantRole(actorRole: string, targetRole: string): boolean {
     return true;
   }
   if (actorRole === 'Admin') {
-    return ['OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'ClientUser'].includes(targetRole);
+    return ['OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'ClientUser'].includes(targetRole);
   }
   return false;
 }

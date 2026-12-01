@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   getClients,
+  getClientOptions,
   getClientById,
   createClient,
   updateClient,
@@ -16,12 +17,19 @@ import { authorizeRoles } from '../middleware/roleMiddleware';
 
 const router = express.Router();
 
+router.get(
+  '/options',
+  protect,
+  authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'),
+  getClientOptions as any
+);
+
 router.route('/')
-  .get(protect, authorizeRoles('SuperAdmin', 'Manager', 'TeamLead', 'Employee'), getClients as any)
+  .get(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'), getClients as any)
   .post(protect, authorizeRoles('SuperAdmin', 'Manager'), createClient as any);
 
 router.route('/:id')
-  .get(protect, authorizeRoles('SuperAdmin', 'Manager', 'TeamLead', 'Employee'), getClientById as any)
+  .get(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'), getClientById as any)
   .put(protect, authorizeRoles('SuperAdmin', 'Manager'), updateClient as any)
   .delete(protect, authorizeRoles('SuperAdmin', 'Manager'), deleteClient as any);
 

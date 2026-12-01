@@ -10,25 +10,42 @@ export default function NotificationBell() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  const fetchNotifications = async () => {
+  const fetchUnreadCount = async () => {
     try {
       const countData = await notificationService.getUnreadCount();
       setUnreadCount(countData.count);
+    } catch (error) {
+      console.error('Error fetching notification count:', error);
+    }
+  };
 
-      if (isOpen) {
-        const data = await notificationService.getNotifications({ limit: 5 });
-        setNotifications(data.notifications);
-      }
+  const fetchNotifications = async () => {
+    try {
+      const [countData, data] = await Promise.all([
+        notificationService.getUnreadCount(),
+        notificationService.getNotifications({ limit: 5 })
+      ]);
+      setUnreadCount(countData.count);
+      setNotifications(data.notifications);
     } catch (error) {
       console.error('Error fetching notifications:', error);
     }
   };
 
   useEffect(() => {
-    fetchNotifications();
-    // Poll every 60 seconds
-    const interval = setInterval(fetchNotifications, 60000);
+    void fetchUnreadCount();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchUnreadCount();
+      }
+    }, 60000);
     return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      void fetchNotifications();
+    }
   }, [isOpen]);
 
   useEffect(() => {

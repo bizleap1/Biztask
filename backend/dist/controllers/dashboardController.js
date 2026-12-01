@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getHrDashboard = exports.getEmployeeDashboard = exports.getManagerDashboard = exports.getAdminDashboard = exports.calculatePerformanceScore = void 0;
 const reportUtils_1 = require("../utils/reportUtils");
+const cache_1 = require("../utils/cache");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // Helper to calculate performance score
 const calculatePerformanceScore = (approved, overdue, rejected, totalTasks, attendanceRate = 100) => {
@@ -37,6 +38,10 @@ const getAdminDashboard = async (req, res) => {
     try {
         const { startDate, endDate, department } = req.query;
         const organizationId = req.user.organizationId;
+        const cacheKey = `org:${organizationId}:admin:${startDate || ''}:${endDate || ''}:${department || ''}`;
+        const cached = (0, cache_1.getCachedDashboard)(cacheKey);
+        if (cached)
+            return res.json(cached);
         // Filters
         const hasExplicitDates = Boolean(startDate && endDate);
         const dateFilter = getDateFilter(startDate, endDate);
@@ -76,7 +81,7 @@ const getAdminDashboard = async (req, res) => {
             prismaClient_1.default.user.count({ where: { organizationId, role: { in: ['Admin', 'OperationsManager', 'SuperAdmin'] } } }),
             prismaClient_1.default.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter } }),
             prismaClient_1.default.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, reportDate: { gte: today, lt: tomorrow } } }),
-            prismaClient_1.default.user.count({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, isActive: true } }),
+            prismaClient_1.default.user.count({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager'] }, isActive: true } }),
             prismaClient_1.default.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter, status: 'Needs Correction' } }),
             prismaClient_1.default.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter, status: 'Reviewed' } }),
             prismaClient_1.default.task.groupBy({ by: ['status'], where: tasksQuery.where, _count: { id: true } }),
@@ -229,6 +234,7 @@ const getAdminDashboard = async (req, res) => {
             departmentWiseTaskStats, departmentWiseReportStats, employeePerformanceSummary, upcomingDeadlines, overdueTaskList,
             atRiskThreshold, atRiskClients
         };
+        (0, cache_1.setCachedDashboard)(cacheKey, responseData);
         res.json(responseData);
     }
     catch (error) {
@@ -241,6 +247,10 @@ const getManagerDashboard = async (req, res) => {
     try {
         const organizationId = req.user.organizationId;
         const { startDate, endDate } = req.query;
+        const cacheKey = `org:${organizationId}:mgr:${req.user?.departmentId || 'all'}:${startDate || ''}:${endDate || ''}`;
+        const cached = (0, cache_1.getCachedDashboard)(cacheKey);
+        if (cached)
+            return res.json(cached);
         const hasExplicitDates = Boolean(startDate && endDate);
         const dateFilter = getDateFilter(startDate, endDate);
         const createdAtFilter = hasExplicitDates ? { createdAt: dateFilter } : {};
@@ -256,7 +266,7 @@ const getManagerDashboard = async (req, res) => {
             prismaClient_1.default.user.count({ where: { organizationId, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] } } }),
             prismaClient_1.default.user.count({ where: { organizationId, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, isActive: true } }),
             prismaClient_1.default.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, reportDate: { gte: today, lt: tomorrow } } }),
-            prismaClient_1.default.user.count({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] }, isActive: true } }),
+            prismaClient_1.default.user.count({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager'] }, isActive: true } }),
             prismaClient_1.default.dailyReport.count({ where: { isDeleted: false, ...reportOrgFilter, ...deptFilter, ...reportDateFilter, status: 'Needs Correction' } }),
             prismaClient_1.default.user.findMany({ where: { organizationId, ...deptFilter, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee'] } } }),
             prismaClient_1.default.task.groupBy({ by: ['status'], where: { isDeleted: false, ...taskOrgFilter, ...deptFilter, ...createdAtFilter }, _count: { id: true } }),
@@ -350,6 +360,7 @@ const getManagerDashboard = async (req, res) => {
             pendingReviewSubmissions, recentTeamSubmissions, recentTeamReports, recentActivityLogs,
             teamPerformanceSummary, upcomingTeamDeadlines, overdueTeamTaskList, departmentTaskStats
         };
+        (0, cache_1.setCachedDashboard)(cacheKey, responseData);
         res.json(responseData);
     }
     catch (error) {
@@ -362,6 +373,10 @@ const getEmployeeDashboard = async (req, res) => {
     try {
         const userId = req.user.id;
         const organizationId = req.user.organizationId;
+        const cacheKey = `org:${organizationId}:emp:${userId}`;
+        const cached = (0, cache_1.getCachedDashboard)(cacheKey);
+        if (cached)
+            return res.json(cached);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const tomorrow = new Date(today);
@@ -399,6 +414,7 @@ const getEmployeeDashboard = async (req, res) => {
             myRecentTasks, myUpcomingDeadlines, myRejectedTasksWithFeedback, myRecentDailyReports,
             myTaskCompletionRate, myReportSubmissionRate
         };
+        (0, cache_1.setCachedDashboard)(cacheKey, responseData);
         res.json(responseData);
     }
     catch (error) {
@@ -410,6 +426,10 @@ exports.getEmployeeDashboard = getEmployeeDashboard;
 const getHrDashboard = async (req, res) => {
     try {
         const organizationId = req.user.organizationId;
+        const cacheKey = `org:${organizationId}:hr`;
+        const cached = (0, cache_1.getCachedDashboard)(cacheKey);
+        if (cached)
+            return res.json(cached);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const tomorrow = new Date(today);
@@ -445,6 +465,7 @@ const getHrDashboard = async (req, res) => {
             totalEmployees, activeEmployees, inactiveEmployees,
             departmentWiseEmployees, dailyReportCompliance, taskCompletionOverview, recentReports
         };
+        (0, cache_1.setCachedDashboard)(cacheKey, responseData);
         res.json(responseData);
     }
     catch (error) {

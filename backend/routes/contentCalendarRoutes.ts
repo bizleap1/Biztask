@@ -19,13 +19,13 @@ import {
 
 const router = Router();
 
-const managerUp = ['SuperAdmin', 'Manager', 'TeamLead'];
-const allStaff = ['SuperAdmin', 'Manager', 'TeamLead', 'Employee'];
+const managerUp = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager'];
+const allStaff = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'];
 
 // Calendar CRUD
 router.get('/', protect, authorizeRoles(...allStaff), getCalendars);
 router.get('/:id', protect, authorizeRoles(...allStaff), getCalendarById);
-router.post('/', protect, authorizeRoles(...managerUp), createCalendar);
+router.post('/', protect, authorizeRoles(...allStaff), createCalendar);
 router.put('/:id', protect, authorizeRoles(...managerUp), updateCalendar);
 router.delete('/:id', protect, authorizeRoles(...managerUp), deleteCalendar);
 

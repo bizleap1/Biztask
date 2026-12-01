@@ -50,7 +50,7 @@ function App() {
       }>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer', 'ClientUser']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer', 'ClientUser']}>
             <Dashboard />
           </AuthGuard>
         } />
@@ -60,7 +60,7 @@ function App() {
           </AuthGuard>
         } />
         <Route path="teams" element={<AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead']}><Teams /></AuthGuard>} />
-        <Route path="clients" element={<AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee']}><Clients /></AuthGuard>} />
+        <Route path="clients" element={<AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead']}><Clients /></AuthGuard>} />
         <Route path="projects" element={<AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager']}><ProjectAssignments /></AuthGuard>} />
         <Route path="tasks" element={
           <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead']}>
@@ -68,17 +68,17 @@ function App() {
           </AuthGuard>
         } />
         <Route path="assign-task" element={
-          <AuthGuard allowedRoles={['Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead', 'ProjectManager']}>
+          <AuthGuard allowedRoles={['SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead', 'ProjectManager']}>
             <AssignTask />
           </AuthGuard>
         } />
         <Route path="my-tasks" element={
-          <AuthGuard allowedRoles={['Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead', 'ProjectManager']}>
+          <AuthGuard allowedRoles={['SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead', 'ProjectManager']}>
             <MyTasks />
           </AuthGuard>
         } />
         <Route path="tasks/:id" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer']}>
             <TaskDetails />
           </AuthGuard>
         } />
@@ -88,7 +88,7 @@ function App() {
           </AuthGuard>
         } />
         <Route path="my-daily-reports" element={
-          <AuthGuard allowedRoles={['Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead']}>
+          <AuthGuard allowedRoles={['SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead']}>
             <MyDailyReports />
           </AuthGuard>
         } />
@@ -98,12 +98,12 @@ function App() {
           </AuthGuard>
         } />
         <Route path="notifications" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer']}>
             <Notifications />
           </AuthGuard>
         } />
         <Route path="reminders" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee']}>
             <Reminders />
           </AuthGuard>
         } />
@@ -114,7 +114,7 @@ function App() {
         } />
 
         <Route path="content-calendar" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'MediaEmployee', 'Employee']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'MediaEmployee', 'Employee']}>
             <ContentCalendar />
           </AuthGuard>
         } />
@@ -129,18 +129,18 @@ function App() {
           </AuthGuard>
         } />
         <Route path="meetings" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee']}>
             <Meetings />
           </AuthGuard>
         } />
         <Route path="sales" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead']}>
             <SalesPipeline />
           </AuthGuard>
         } />
         <Route path="finance" element={<AuthGuard allowedRoles={['SuperAdmin', 'Admin']}><Finance /></AuthGuard>} />
         <Route path="attendance" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer']}>
             <Attendance />
           </AuthGuard>
         } />

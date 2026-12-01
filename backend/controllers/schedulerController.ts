@@ -86,24 +86,25 @@ async function alreadyNotified(
 }
 
 // ---------------------------------------------------------------------------
-// Job 1: 7 PM daily-report reminder
-// Fires every day at 19:00. Notifies every active, non-admin employee who
-// hasn't submitted a daily report today (UTC).
+// Job 1: 7 PM IST daily-report reminder
+// Fires every day at 19:00 IST (Asia/Kolkata). Notifies every active, non-admin
+// employee who hasn't submitted a daily report today (IST).
 // ---------------------------------------------------------------------------
 export async function runDailyReportReminderJob(): Promise<JobResult> {
   const result: JobResult = { job: 'daily_report_reminder', processed: 0, skipped: 0, errors: 0 };
 
   try {
-    const todayStart = new Date();
-    todayStart.setUTCHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setUTCHours(23, 59, 59, 999);
+    const istOffsetMs = 5.5 * 60 * 60 * 1000;
+    const now = new Date();
+    const shifted = new Date(now.getTime() + istOffsetMs);
+    const todayStart = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - istOffsetMs);
+    const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
 
     // Active non-admin employees
     const employees = await prisma.user.findMany({
       where: {
         isActive: true,
-        role: { in: ['Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead'] }
+        role: { in: ['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager', 'TeamLead'] }
       },
       select: { id: true, name: true }
     });

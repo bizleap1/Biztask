@@ -2,10 +2,11 @@ import { Request, Response } from 'express';
 import crypto from 'crypto';
 import { AuthRequest, getJwtSecret } from '../middleware/authMiddleware';
 import { createNotification } from '../utils/notificationUtils';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { createActivityLog } from '../utils/activityLogUtils';
+import { invalidateAuthUserCache, setCachedAuthUser } from '../utils/cache';
 
 import prisma from '../prismaClient';
 
@@ -50,12 +51,39 @@ export const login = async (req: Request, res: Response) => {
     }
     const { email, password } = parsed.data;
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        password: true,
+        role: true,
+        departmentId: true,
+        organizationId: true,
+        designation: true,
+        isActive: true,
+        mustChangePassword: true,
+        tokenVersion: true,
+      },
+    });
 
     if (user && (await bcrypt.compare(password, user.password))) {
       if (!user.isActive) {
         return res.status(401).json({ message: 'Your account is inactive. Please contact admin.' });
       }
+
+      setCachedAuthUser(user.id, {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        departmentId: user.departmentId,
+        organizationId: user.organizationId,
+        isActive: user.isActive,
+        mustChangePassword: user.mustChangePassword,
+        tokenVersion: user.tokenVersion ?? 0,
+      });
 
       createActivityLog({
         userId: user.id,
@@ -185,6 +213,7 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
       where: { id: userId },
       data: { password: hashedPassword, mustChangePassword: false, tokenVersion: { increment: 1 } }
     });
+    invalidateAuthUserCache(userId);
     
     await createActivityLog({
       userId,
@@ -283,6 +312,7 @@ export const executePasswordReset = async (req: Request, res: Response) => {
         tokenVersion: { increment: 1 }
       }
     });
+    invalidateAuthUserCache(user.id);
 
     await createActivityLog({
       userId: user.id,
@@ -415,6 +445,7 @@ export const logoutAll = async (req: AuthRequest, res: Response) => {
       where: { id: req.user!.id },
       data: { tokenVersion: { increment: 1 } },
     });
+    invalidateAuthUserCache(req.user!.id);
     res.clearCookie('token', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',

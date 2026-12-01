@@ -4,7 +4,7 @@ import { authorizeRoles } from '../middleware/roleMiddleware';
 import { getLeads, getLeadById, createLead, updateLead, addLeadActivity, convertLead } from '../controllers/crmController';
 
 const router = express.Router();
-const salesRoles = ['SuperAdmin', 'Manager', 'TeamLead', 'Employee'];
+const salesRoles = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'];
 
 router.get('/leads', protect, authorizeRoles(...salesRoles), getLeads as any);
 router.post('/leads', protect, authorizeRoles(...salesRoles), createLead as any);

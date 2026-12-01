@@ -77,7 +77,7 @@ router.get(
         {
           id: 'daily-report-reminder',
           description: 'Reminds employees to submit daily reports',
-          schedule: '0 19 * * * (7 PM daily)'
+          schedule: '0 19 * * * (7:00 PM IST daily)'
         },
         {
           id: 'deadline-check',

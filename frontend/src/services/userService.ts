@@ -5,6 +5,11 @@ export const userService = {
     const response = await api.get('/users');
     return response.data;
   },
+
+  getAssignableUsers: async () => {
+    const response = await api.get('/users/assignable');
+    return response.data;
+  },
   
   getDepartments: async () => {
     const response = await api.get('/users/departments');

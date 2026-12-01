@@ -24,6 +24,7 @@ const MEDIA_CATEGORIES = [
 export default function AssignTask() {
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
   const [projects, setProjects] = useState<Array<{ id: number; name: string }>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +56,14 @@ export default function AssignTask() {
   useEffect(() => {
     const fetchEmployees = async () => {
       try {
-        const [data, projectResponse] = await Promise.all([
-          userService.getUsers(),
-          api.get('/projects')
+        const [empData, deptData, projectResponse] = await Promise.all([
+          userService.getAssignableUsers(),
+          userService.getDepartments(),
+          api.get('/projects').catch(() => ({ data: [] }))
         ]);
-        setEmployees(data);
-        setProjects(projectResponse.data);
+        setEmployees(Array.isArray(empData) ? empData : []);
+        setDepartments(Array.isArray(deptData) ? deptData : []);
+        setProjects(Array.isArray(projectResponse.data) ? projectResponse.data : []);
       } catch (err) {
         console.error('Failed to fetch employees', err);
       }
@@ -102,8 +105,13 @@ export default function AssignTask() {
             setFormData(prev => {
               let deptId = prev.departmentId;
               if (parsedData.category) {
-                if (DEV_CATEGORIES.includes(parsedData.category)) deptId = '2';
-                else if (MEDIA_CATEGORIES.includes(parsedData.category)) deptId = '3';
+                if (DEV_CATEGORIES.includes(parsedData.category)) {
+                  const devDept = departments.find(d => d.name.toLowerCase().includes('dev'));
+                  if (devDept) deptId = String(devDept.id);
+                } else if (MEDIA_CATEGORIES.includes(parsedData.category)) {
+                  const mediaDept = departments.find(d => d.name.toLowerCase().includes('media') || d.name.toLowerCase().includes('social'));
+                  if (mediaDept) deptId = String(mediaDept.id);
+                }
               }
               return {
                 ...prev,
@@ -151,8 +159,20 @@ export default function AssignTask() {
     }
   };
 
-  const availableCategories = formData.departmentId === '2' ? DEV_CATEGORIES : formData.departmentId === '3' ? MEDIA_CATEGORIES : [];
-  const availableEmployees = employees.filter(emp => emp.departmentId === Number(formData.departmentId) && emp.isActive);
+  const selectedDepartment = departments.find(d => String(d.id) === String(formData.departmentId));
+  const selectedDeptName = (selectedDepartment?.name || '').toLowerCase();
+  const isDevDept = selectedDeptName.includes('dev') || selectedDeptName.includes('tech') || selectedDeptName.includes('eng');
+  const isMediaDept = selectedDeptName.includes('media') || selectedDeptName.includes('social') || selectedDeptName.includes('marketing') || selectedDeptName.includes('content');
+  const availableCategories = !formData.departmentId
+    ? []
+    : isDevDept
+    ? DEV_CATEGORIES
+    : isMediaDept
+    ? MEDIA_CATEGORIES
+    : [...DEV_CATEGORIES, ...MEDIA_CATEGORIES.filter(c => c !== 'Other')];
+  const availableEmployees = employees.filter(
+    emp => emp.isActive && (!formData.departmentId || !emp.departmentId || emp.departmentId === Number(formData.departmentId))
+  );
   const isProjectManager = normalizeRole(JSON.parse(sessionStorage.getItem('user') || '{}').role || '') === 'ProjectManager';
 
   return (
@@ -222,8 +242,9 @@ export default function AssignTask() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Department *</label>
                 <select required value={formData.departmentId} onChange={e => setFormData({...formData, departmentId: e.target.value, category: '', assignedToId: ''})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white">
                   <option value="">Select Department...</option>
-                  <option value="2">Development</option>
-                  <option value="3">Media</option>
+                  {departments.map(dept => (
+                    <option key={dept.id} value={String(dept.id)}>{dept.name}</option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -239,7 +260,7 @@ export default function AssignTask() {
             {formData.departmentId && (
               <div className="p-4 bg-gray-50 border border-gray-100 rounded-lg space-y-4">
                 <h4 className="text-sm font-bold text-gray-900 border-b border-gray-200 pb-2 mb-3">
-                  {formData.departmentId === '2' ? 'Development Details' : formData.departmentId === '3' ? 'Media Details' : 'Project Details'}
+                  {isDevDept ? 'Development Details' : isMediaDept ? 'Media Details' : 'Project Details'}
                 </h4>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -254,7 +275,7 @@ export default function AssignTask() {
                 </div>
 
                 {/* Media Specific */}
-                {formData.departmentId === '3' && (
+                {isMediaDept && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Social Media Platform</label>
@@ -275,7 +296,7 @@ export default function AssignTask() {
                 )}
 
                 {/* Dev Specific */}
-                {formData.departmentId === '2' && (
+                {isDevDept && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">GitHub Repository</label>
@@ -303,6 +324,9 @@ export default function AssignTask() {
                   <option value="">Select Team Member...</option>
                   {availableEmployees.map(emp => <option key={emp.id} value={emp.id}>{emp.name} ({emp.role})</option>)}
                 </select>
+                {formData.departmentId && availableEmployees.length === 0 && (
+                  <p className="mt-1 text-xs text-amber-600">No active team members found for this department.</p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Deadline *</label>

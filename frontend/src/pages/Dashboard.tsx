@@ -27,6 +27,7 @@ export default function Dashboard() {
       case 'ProjectManager':
         return <ProjectManagerDashboard />;
       case 'Employee':
+      case 'SocialMediaManager':
       case 'DevEmployee':
       case 'MediaEmployee':
         return <EmployeeDashboard />;

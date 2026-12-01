@@ -12,6 +12,7 @@ const getBaseUrl = () => {
 const api = axios.create({
   baseURL: getBaseUrl(),
   withCredentials: true,
+  timeout: 25000,
 });
 
 api.interceptors.request.use(

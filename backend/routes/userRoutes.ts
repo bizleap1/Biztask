@@ -1,6 +1,7 @@
 import express from 'express';
 import { 
   getUsers, 
+  getAssignableUsers,
   getUserById, 
   createUser, 
   updateUser, 
@@ -18,13 +19,14 @@ import { authorizeRoles } from '../middleware/roleMiddleware';
 
 const router = express.Router();
 
-router.get('/departments', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'), getDepartments as any);
+router.get('/departments', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'), getDepartments as any);
+router.get('/assignable', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'), getAssignableUsers as any);
 router.post('/departments', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager'), createDepartment as any);
 router.put('/departments/:id', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager'), updateDepartment as any);
 router.delete('/departments/:id', protect, authorizeRoles('SuperAdmin', 'Admin'), deleteDepartment as any);
 
 router.route('/')
-  .get(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'), getUsers as any)
+  .get(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'), getUsers as any)
   .post(protect, authorizeRoles('SuperAdmin', 'Admin'), createUser as any);
 
 router.route('/:id')

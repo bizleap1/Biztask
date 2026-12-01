@@ -18,8 +18,8 @@ router.delete('/bulk', authMiddleware_1.protect, taskController_1.bulkDeleteTask
 // Routes for SuperAdmin and Manager
 router.route('/')
     .get(authMiddleware_1.protect, taskController_1.getTasks)
-    .post(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'DevEmployee', 'MediaEmployee'), taskController_1.createTask);
+    .post(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee'), taskController_1.createTask);
 router.route('/:id')
-    .put(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'DevEmployee', 'MediaEmployee'), taskController_1.updateTask)
-    .delete(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Manager', 'DevEmployee', 'MediaEmployee'), taskController_1.deleteTask);
+    .put(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee'), taskController_1.updateTask)
+    .delete(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Manager', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee'), taskController_1.deleteTask);
 exports.default = router;

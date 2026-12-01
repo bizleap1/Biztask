@@ -85,6 +85,7 @@ describe('RBAC — role definitions', () => {
     expect(CANONICAL_ROLES).toContain('OperationsManager');
     expect(CANONICAL_ROLES).toContain('ProjectManager');
     expect(CANONICAL_ROLES).toContain('TeamLead');
+    expect(CANONICAL_ROLES).toContain('SocialMediaManager');
     expect(CANONICAL_ROLES).toContain('Employee');
     expect(CANONICAL_ROLES).toContain('ClientUser');
   });

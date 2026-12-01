@@ -1,10 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Logo from '../components/Logo';
+import api from '../services/api';
 import { getRoleHome, normalizeRole } from '../utils/roles';
-
-const loadApi = () => import('../services/api').then(module => module.default);
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -22,11 +21,17 @@ export default function Login() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotMsg, setForgotMsg] = useState('');
 
+  useEffect(() => {
+    // Pre-warm backend + Neon DB pool and prefetch post-login bundles while user types
+    api.get('/ready').catch(() => api.get('/health').catch(() => {}));
+    void import('../components/Layout');
+    void import('./Dashboard');
+  }, []);
+
   const handleForgotSubmit = async () => {
     setForgotMsg('');
     setForgotLoading(true);
     try {
-      const api = await loadApi();
       if (forgotMode === 'request') {
         const response = await api.post('/auth/request-reset', { email: forgotEmail });
         if (response.data.alreadyGranted) {
@@ -63,7 +68,6 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      const api = await loadApi();
       const { data } = await api.post('/auth/login', {
         email: loginEmail,
         password: loginPass

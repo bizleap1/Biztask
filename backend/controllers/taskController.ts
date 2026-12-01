@@ -26,7 +26,7 @@ export const createTask = async (req: AuthRequest, res: Response) => {
       const user = await prisma.user.findFirst({
         where: { id: Number(assignedToId), organizationId: req.user!.organizationId }
       });
-      if (!user || user.departmentId !== Number(departmentId)) {
+      if (!user || (user.departmentId !== null && user.departmentId !== Number(departmentId))) {
         return res.status(400).json({ message: 'Assigned employee must belong to the selected department.' });
       }
     }
