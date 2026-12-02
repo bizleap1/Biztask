@@ -2,16 +2,19 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardService } from '../../services/dashboardService';
 import { clearSystemData } from '../../services/api';
-import { Users, FileText, CheckCircle, AlertTriangle, Filter, LayoutDashboard, Activity } from 'lucide-react';
+import { Users, FileText, CheckCircle, AlertTriangle, Filter, LayoutDashboard, Activity, Clock } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { taskService } from '../../services/taskService';
 import { userService } from '../../services/userService';
 import { dailyReportService } from '../../services/dailyReportService';
+import { attendanceService } from '../../services/attendanceService';
 import { X } from 'lucide-react';
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
+  const [attendanceRecords, setAttendanceRecords] = useState<any[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({ startDate: '', endDate: '', department: '' });
   const [refreshing, setRefreshing] = useState(false);
@@ -70,8 +73,14 @@ export default function AdminDashboard() {
     try {
       if (!data || !isRefresh) setLoading(true);
       else setRefreshing(true);
-      const res = await dashboardService.getAdminDashboard(filters);
+      const [res, att, leaves] = await Promise.all([
+        dashboardService.getAdminDashboard(filters),
+        attendanceService.getAttendance().catch(() => []),
+        attendanceService.getLeave().catch(() => [])
+      ]);
       setData(res);
+      setAttendanceRecords(Array.isArray(att) ? att : []);
+      setLeaveRequests(Array.isArray(leaves) ? leaves : []);
     } catch (error) {
       console.error(error);
     } finally {
@@ -103,6 +112,13 @@ export default function AdminDashboard() {
     { name: 'Approved', value: data.approvedTasks, color: '#10b981' },
     { name: 'Rejected', value: data.rejectedTasks, color: '#ef4444' },
   ].filter(d => d.value > 0);
+
+  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const todaysAttendance = attendanceRecords.filter(
+    r => new Date(r.workDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === todayIst
+  );
+  const checkedOutToday = todaysAttendance.filter(r => Boolean(r.checkOutAt)).length;
+  const pendingLeaves = leaveRequests.filter(l => l.status === 'Pending');
 
   return (
     <div className="space-y-6">
@@ -149,6 +165,65 @@ export default function AdminDashboard() {
             Clear All Data
           </button>
         </div>
+      </div>
+
+      {/* Attendance Monitoring */}
+      <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <Clock size={20} className="text-indigo-600" /> Attendance Monitoring (Today - IST)
+            </h2>
+            <p className="text-xs text-gray-500 mt-0.5">Live daily check-in, check-out, and pending leave summary across the team.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/attendance')}
+            className="px-4 py-2 bg-black text-white rounded-lg text-xs font-medium hover:bg-gray-800 transition"
+          >
+            Open Attendance & Leave
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 rounded-lg bg-green-50 border border-green-100">
+            <p className="text-xs font-medium text-green-700">Checked In Today</p>
+            <p className="text-2xl font-bold text-green-900 mt-1">{todaysAttendance.length}</p>
+          </div>
+          <div className="p-4 rounded-lg bg-blue-50 border border-blue-100">
+            <p className="text-xs font-medium text-blue-700">Checked Out Today</p>
+            <p className="text-2xl font-bold text-blue-900 mt-1">{checkedOutToday}</p>
+          </div>
+          <div className="p-4 rounded-lg bg-amber-50 border border-amber-100">
+            <p className="text-xs font-medium text-amber-700">Pending Leave Requests</p>
+            <p className="text-2xl font-bold text-amber-900 mt-1">{pendingLeaves.length}</p>
+          </div>
+        </div>
+
+        {todaysAttendance.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
+                <tr>
+                  <th className="p-3 font-medium">Employee</th>
+                  <th className="p-3 font-medium">Check In</th>
+                  <th className="p-3 font-medium">Check Out</th>
+                  <th className="p-3 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {todaysAttendance.slice(0, 8).map((rec: any) => (
+                  <tr key={rec.id}>
+                    <td className="p-3 font-medium text-gray-900">{rec.user?.name || `User #${rec.userId}`}</td>
+                    <td className="p-3 text-gray-600">{rec.checkInAt ? new Date(rec.checkInAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                    <td className="p-3 text-gray-600">{rec.checkOutAt ? new Date(rec.checkOutAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                    <td className="p-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">{rec.status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Primary Stats */}

@@ -7,10 +7,11 @@ exports.logout = exports.logoutAll = exports.getMe = exports.googleAuth = export
 const crypto_1 = __importDefault(require("crypto"));
 const authMiddleware_1 = require("../middleware/authMiddleware");
 const notificationUtils_1 = require("../utils/notificationUtils");
-const bcryptjs_1 = __importDefault(require("bcryptjs"));
+const bcrypt_1 = __importDefault(require("bcrypt"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const zod_1 = require("zod");
 const activityLogUtils_1 = require("../utils/activityLogUtils");
+const cache_1 = require("../utils/cache");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 const loginSchema = zod_1.z.object({
     email: zod_1.z.string().email('Valid email is required'),
@@ -44,11 +45,37 @@ const login = async (req, res) => {
             return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
         }
         const { email, password } = parsed.data;
-        const user = await prismaClient_1.default.user.findUnique({ where: { email } });
-        if (user && (await bcryptjs_1.default.compare(password, user.password))) {
+        const user = await prismaClient_1.default.user.findUnique({
+            where: { email },
+            select: {
+                id: true,
+                name: true,
+                email: true,
+                password: true,
+                role: true,
+                departmentId: true,
+                organizationId: true,
+                designation: true,
+                isActive: true,
+                mustChangePassword: true,
+                tokenVersion: true,
+            },
+        });
+        if (user && (await bcrypt_1.default.compare(password, user.password))) {
             if (!user.isActive) {
                 return res.status(401).json({ message: 'Your account is inactive. Please contact admin.' });
             }
+            (0, cache_1.setCachedAuthUser)(user.id, {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                departmentId: user.departmentId,
+                organizationId: user.organizationId,
+                isActive: user.isActive,
+                mustChangePassword: user.mustChangePassword,
+                tokenVersion: user.tokenVersion ?? 0,
+            });
             (0, activityLogUtils_1.createActivityLog)({
                 userId: user.id,
                 action: 'LOGIN',
@@ -106,8 +133,8 @@ const setup = async (req, res) => {
             return res.status(400).json({ message: 'SuperAdmin already exists' });
         }
         const { name, email, password } = req.body;
-        const salt = await bcryptjs_1.default.genSalt(10);
-        const hashedPassword = await bcryptjs_1.default.hash(password, salt);
+        const salt = await bcrypt_1.default.genSalt(10);
+        const hashedPassword = await bcrypt_1.default.hash(password, salt);
         const organization = await prismaClient_1.default.organization.upsert({
             where: { name: 'Initial Organization' },
             update: {},
@@ -159,16 +186,17 @@ const changePassword = async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
-        const isMatch = await bcryptjs_1.default.compare(oldPassword, user.password);
+        const isMatch = await bcrypt_1.default.compare(oldPassword, user.password);
         if (!isMatch) {
             return res.status(400).json({ message: 'Incorrect old password' });
         }
-        const salt = await bcryptjs_1.default.genSalt(10);
-        const hashedPassword = await bcryptjs_1.default.hash(newPassword, salt);
+        const salt = await bcrypt_1.default.genSalt(10);
+        const hashedPassword = await bcrypt_1.default.hash(newPassword, salt);
         await prismaClient_1.default.user.update({
             where: { id: userId },
             data: { password: hashedPassword, mustChangePassword: false, tokenVersion: { increment: 1 } }
         });
+        (0, cache_1.invalidateAuthUserCache)(userId);
         await (0, activityLogUtils_1.createActivityLog)({
             userId,
             action: 'PASSWORD_CHANGED',
@@ -243,7 +271,7 @@ const executePasswordReset = async (req, res) => {
         if (providedHash.length !== storedHash.length || !crypto_1.default.timingSafeEqual(providedHash, storedHash)) {
             return res.status(403).json({ message: 'Invalid password reset code.' });
         }
-        const hashedPassword = await bcryptjs_1.default.hash(newPassword, 10);
+        const hashedPassword = await bcrypt_1.default.hash(newPassword, 10);
         await prismaClient_1.default.user.update({
             where: { email },
             data: {
@@ -256,6 +284,7 @@ const executePasswordReset = async (req, res) => {
                 tokenVersion: { increment: 1 }
             }
         });
+        (0, cache_1.invalidateAuthUserCache)(user.id);
         await (0, activityLogUtils_1.createActivityLog)({
             userId: user.id,
             action: 'PASSWORD_RESET',
@@ -383,6 +412,7 @@ const logoutAll = async (req, res) => {
             where: { id: req.user.id },
             data: { tokenVersion: { increment: 1 } },
         });
+        (0, cache_1.invalidateAuthUserCache)(req.user.id);
         res.clearCookie('token', {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',

@@ -17,7 +17,7 @@ const bulkUpsertSchema = z.object({
 
 const DEFAULT_SETTINGS = [
   { key: 'company_name', value: 'BizLeap', category: 'General', description: 'Organization display name' },
-  { key: 'daily_report_reminder_time', value: '19:00', category: 'Notifications', description: 'Daily report reminder cutoff time (24h)' },
+  { key: 'daily_report_reminder_time', value: '19:00', category: 'Notifications', description: 'Daily report reminder cutoff time (24h, IST Asia/Kolkata)' },
   { key: 'client_at_risk_overdue_threshold', value: '3', category: 'ClientRules', description: 'Overdue tasks count before flagging a client At-Risk' },
   { key: 'require_proof_by_default', value: 'true', category: 'General', description: 'Require task proof by default when creating tasks' },
 ];

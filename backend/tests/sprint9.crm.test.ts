@@ -51,6 +51,12 @@ describe('Sprint 9 CRM authorization', () => {
     expect(res.status).toBe(403);
   });
 
+  it('rejects Employee from accessing Sales Pipeline leads', async () => {
+    const res = await request(buildApp()).get('/api/crm/leads')
+      .set('x-test-role', 'Employee');
+    expect(res.status).toBe(403);
+  });
+
   it('allows TeamLead to convert a Won lead', async () => {
     const res = await request(buildApp()).post('/api/crm/leads/1/convert')
       .set('x-test-role', 'TeamLead');

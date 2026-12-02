@@ -22,29 +22,29 @@ export function startScheduler(): void {
 
   console.log('[Scheduler] Starting cron jobs...');
 
-  // Daily report reminder — every day at 7 PM server-local time
+  // Daily report reminder — every day at 7:00 PM IST (Asia/Kolkata)
   cron.schedule('0 19 * * *', async () => {
-    console.log('[Scheduler] Running daily report reminder job...');
+    console.log('[Scheduler] Running daily report reminder job (IST)...');
     await runDailyReportReminderJob();
-  });
+  }, { timezone: 'Asia/Kolkata' });
 
   // Deadline & escalation check — every hour
   cron.schedule('0 * * * *', async () => {
     console.log('[Scheduler] Running deadline check job...');
     await runDeadlineCheckJob();
-  });
+  }, { timezone: 'Asia/Kolkata' });
 
   // Meeting reminders — every 30 minutes
   cron.schedule('*/30 * * * *', async () => {
     console.log('[Scheduler] Running meeting reminder job...');
     await runMeetingReminderJob();
-  });
+  }, { timezone: 'Asia/Kolkata' });
 
-  // Invoice overdue — every day at 9 AM
+  // Invoice overdue — every day at 9:00 AM IST (Asia/Kolkata)
   cron.schedule('0 9 * * *', async () => {
-    console.log('[Scheduler] Running invoice overdue job...');
+    console.log('[Scheduler] Running invoice overdue job (IST)...');
     await runInvoiceOverdueJob();
-  });
+  }, { timezone: 'Asia/Kolkata' });
 
   console.log('[Scheduler] All cron jobs registered.');
 }

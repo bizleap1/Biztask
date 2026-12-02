@@ -17,7 +17,7 @@ const router = express.Router();
 
 // Base routes
 router.route('/')
-  .post(protect, authorizeRoles('Employee', 'DevEmployee', 'MediaEmployee', 'SuperAdmin', 'Admin', 'OperationsManager'), submitReport as any)
+  .post(protect, authorizeRoles('Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager', 'TeamLead', 'SuperAdmin', 'Admin', 'OperationsManager'), submitReport as any)
   .get(protect, authorizeRoles('SuperAdmin', 'Manager'), getAllReports as any);
 
 router.get('/my', protect, getMyReports as any);
@@ -27,7 +27,7 @@ router.delete('/bulk', protect, bulkDeleteReports as any);
 // Specific report routes
 router.route('/:id')
   .get(protect, getReportById as any)
-  .put(protect, authorizeRoles('Employee', 'DevEmployee', 'MediaEmployee', 'SuperAdmin', 'Admin', 'OperationsManager'), updateReport as any)
+  .put(protect, authorizeRoles('Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager', 'TeamLead', 'SuperAdmin', 'Admin', 'OperationsManager'), updateReport as any)
   .delete(protect, deleteReport as any);
 
 // Manager actions

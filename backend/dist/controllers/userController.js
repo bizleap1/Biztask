@@ -3,12 +3,13 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.grantPasswordReset = exports.deleteUser = exports.activateUser = exports.deactivateUser = exports.updateUser = exports.createUser = exports.getUserById = exports.getUsers = exports.deleteDepartment = exports.updateDepartment = exports.createDepartment = exports.getDepartments = void 0;
+exports.grantPasswordReset = exports.deleteUser = exports.activateUser = exports.deactivateUser = exports.updateUser = exports.createUser = exports.getUserById = exports.getUsers = exports.getAssignableUsers = exports.deleteDepartment = exports.updateDepartment = exports.createDepartment = exports.getDepartments = void 0;
 const crypto_1 = __importDefault(require("crypto"));
-const bcryptjs_1 = __importDefault(require("bcryptjs"));
+const bcrypt_1 = __importDefault(require("bcrypt"));
 const activityLogUtils_1 = require("../utils/activityLogUtils");
 const notificationUtils_1 = require("../utils/notificationUtils");
 const rbac_1 = require("../utils/rbac");
+const cache_1 = require("../utils/cache");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @desc    Get all users
 // @route   GET /api/users
@@ -126,6 +127,32 @@ const deleteDepartment = async (req, res) => {
     }
 };
 exports.deleteDepartment = deleteDepartment;
+const getAssignableUsers = async (req, res) => {
+    try {
+        const users = await prismaClient_1.default.user.findMany({
+            where: {
+                organizationId: req.user.organizationId,
+                isActive: true,
+                role: { notIn: ['SuperAdmin', 'ClientUser'] }
+            },
+            select: {
+                id: true,
+                name: true,
+                role: true,
+                departmentId: true,
+                designation: true,
+                isActive: true,
+            },
+            orderBy: { name: 'asc' }
+        });
+        res.status(200).json(users);
+    }
+    catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
+    }
+};
+exports.getAssignableUsers = getAssignableUsers;
 // @desc    Get all users
 const getUsers = async (req, res) => {
     try {
@@ -134,7 +161,7 @@ const getUsers = async (req, res) => {
             role: { not: 'SuperAdmin' },
             organizationId: req.user.organizationId
         };
-        if (req.user?.role === 'Employee' || req.user?.role === 'DevEmployee' || req.user?.role === 'MediaEmployee') {
+        if (req.user?.role === 'Employee' || req.user?.role === 'DevEmployee' || req.user?.role === 'MediaEmployee' || req.user?.role === 'SocialMediaManager') {
             whereClause.id = req.user.id;
         }
         else if (req.user?.role === 'TeamLead') {
@@ -254,11 +281,11 @@ const createUser = async (req, res) => {
         if (!(0, rbac_1.canGrantRole)(req.user.role, role)) {
             return res.status(403).json({ message: `Role '${req.user.role}' is not permitted to create '${role}' accounts` });
         }
-        const salt = await bcryptjs_1.default.genSalt(10);
-        const hashedPassword = await bcryptjs_1.default.hash(password, salt);
+        const salt = await bcrypt_1.default.genSalt(10);
+        const hashedPassword = await bcrypt_1.default.hash(password, salt);
         let assignedDepartmentId = departmentId ? Number(departmentId) : null;
         if (!assignedDepartmentId) {
-            const deptName = role === 'DevEmployee' ? 'Development' : role === 'MediaEmployee' ? 'Media' : null;
+            const deptName = role === 'DevEmployee' ? 'Development' : (role === 'MediaEmployee' || role === 'SocialMediaManager') ? 'Media' : null;
             if (deptName) {
                 const dept = await prismaClient_1.default.department.findFirst({
                     where: { name: deptName, organizationId: req.user.organizationId }
@@ -352,7 +379,7 @@ const updateUser = async (req, res) => {
         let assignedDepartmentId = departmentId !== undefined ? (departmentId ? Number(departmentId) : null) : user.departmentId;
         // Auto-update department if role changed and no department explicitly passed
         if (departmentId === undefined && role && role !== user.role) {
-            const deptName = role === 'DevEmployee' ? 'Development' : role === 'MediaEmployee' ? 'Media' : null;
+            const deptName = role === 'DevEmployee' ? 'Development' : (role === 'MediaEmployee' || role === 'SocialMediaManager') ? 'Media' : null;
             if (deptName) {
                 const dept = await prismaClient_1.default.department.findFirst({
                     where: { name: deptName, organizationId: req.user.organizationId }
@@ -388,6 +415,8 @@ const updateUser = async (req, res) => {
                 isActive: true,
             }
         });
+        (0, cache_1.invalidateAuthUserCache)(updatedUser.id);
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         await (0, activityLogUtils_1.createActivityLog)({
             userId: req.user.id,
             action: 'EMPLOYEE_UPDATED',
@@ -432,6 +461,8 @@ const deactivateUser = async (req, res) => {
             where: { id: userId, organizationId: req.user.organizationId },
             data: { isActive: false, tokenVersion: { increment: 1 } },
         });
+        (0, cache_1.invalidateAuthUserCache)(updatedUser.id);
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         await (0, activityLogUtils_1.createActivityLog)({
             userId: req.user.id,
             action: 'EMPLOYEE_DEACTIVATED',
@@ -476,6 +507,8 @@ const activateUser = async (req, res) => {
             where: { id: userId, organizationId: req.user.organizationId },
             data: { isActive: true },
         });
+        (0, cache_1.invalidateAuthUserCache)(userId);
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         res.json({ message: 'User activated successfully' });
     }
     catch (error) {
@@ -537,6 +570,8 @@ const deleteUser = async (req, res) => {
                 where: { id: userId }
             });
         });
+        (0, cache_1.invalidateAuthUserCache)(userId);
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         await (0, activityLogUtils_1.createActivityLog)({
             userId: req.user.id,
             action: 'EMPLOYEE_REMOVED',

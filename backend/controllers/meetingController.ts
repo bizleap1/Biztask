@@ -6,7 +6,7 @@ import { createActivityLog } from '../utils/activityLogUtils';
 import { createNotification } from '../utils/notificationUtils';
 
 const canManageMeetings = (role: string) =>
-  roleMatches(role, ['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead']);
+  roleMatches(role, ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead']);
 
 const meetingInclude = {
   organizer: { select: { id: true, name: true, email: true } },
@@ -24,11 +24,11 @@ export const getMeetings = async (req: AuthRequest, res: Response) => {
     };
     const now = new Date();
     if (req.query.view === 'today') {
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      now.setHours(0, 0, 0, 0);
-      tomorrow.setHours(0, 0, 0, 0);
-      where.startAt = { gte: now, lt: tomorrow };
+      const istOffsetMs = 5.5 * 60 * 60 * 1000;
+      const shifted = new Date(now.getTime() + istOffsetMs);
+      const startIstUtc = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - istOffsetMs);
+      const endIstUtc = new Date(startIstUtc.getTime() + 24 * 60 * 60 * 1000);
+      where.startAt = { gte: startIstUtc, lt: endIstUtc };
     } else if (req.query.view === 'next7') {
       const end = new Date(now);
       end.setDate(end.getDate() + 7);
@@ -255,7 +255,16 @@ export const convertMeetingActionItemToTask = async (req: AuthRequest, res: Resp
       where: { id: assigneeId, organizationId: req.user!.organizationId },
       select: { departmentId: true }
     });
-    if (!assignee?.departmentId) return res.status(400).json({ message: 'Assign the action item to a user with a department before conversion' });
+    let resolvedDepartmentId = assignee?.departmentId ?? null;
+    if (!resolvedDepartmentId) {
+      const fallbackDept = await prisma.department.findFirst({
+        where: { organizationId: req.user!.organizationId },
+        orderBy: { id: 'asc' },
+        select: { id: true }
+      });
+      resolvedDepartmentId = fallbackDept?.id ?? null;
+    }
+    if (!resolvedDepartmentId) return res.status(400).json({ message: 'Create a department before converting action items to tasks' });
 
     const task = await prisma.task.create({
       data: {
@@ -263,7 +272,7 @@ export const convertMeetingActionItemToTask = async (req: AuthRequest, res: Resp
         organizationId: req.user!.organizationId,
         description: item.description || `Action item from meeting: ${meeting.title}`,
         category: 'Meeting Action',
-        departmentId: assignee.departmentId,
+        departmentId: resolvedDepartmentId,
         assignedToId: assigneeId,
         assignedById: req.user!.id,
         deadline: item.dueDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),

@@ -225,6 +225,7 @@ export default function Employees() {
           <option value="OperationsManager">Operations Manager</option>
           <option value="ProjectManager">Project Manager</option>
           <option value="TeamLead">Team Leader</option>
+          <option value="SocialMediaManager">Social Media Manager (SMM)</option>
           <option value="Employee">Employee</option>
           <option value="ClientUser">Client User</option>
           <option value="DevEmployee">DevEmployee</option>
@@ -344,12 +345,12 @@ export default function Employees() {
       {/* Add Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center shrink-0">
               <h3 className="text-lg font-bold text-gray-900">Add New Employee</h3>
-              <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600">&times;</button>
+              <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
             </div>
-            <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleAddSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
               {formError && <div className="text-red-500 text-sm bg-red-50 p-2 rounded">{formError}</div>}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
@@ -367,6 +368,7 @@ export default function Employees() {
                   <option value="OperationsManager">Operations Manager</option>
                   <option value="ProjectManager">Project Manager</option>
                   <option value="TeamLead">Team Leader</option>
+                  <option value="SocialMediaManager">Social Media Manager (SMM)</option>
                   <option value="Employee">Employee</option>
                   <option value="ClientUser">Client User</option>
                   {isSuperAdmin && <option value="Viewer">Viewer (Legacy)</option>}
@@ -404,12 +406,12 @@ export default function Employees() {
       {/* Edit Modal */}
       {showEditModal && selectedEmp && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center shrink-0">
               <h3 className="text-lg font-bold text-gray-900">Edit Employee</h3>
-              <button onClick={() => setShowEditModal(false)} className="text-gray-400 hover:text-gray-600">&times;</button>
+              <button onClick={() => setShowEditModal(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
             </div>
-            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
               {formError && <div className="text-red-500 text-sm bg-red-50 p-2 rounded">{formError}</div>}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
@@ -423,6 +425,7 @@ export default function Employees() {
                   <option value="OperationsManager">Operations Manager</option>
                   <option value="ProjectManager">Project Manager</option>
                   <option value="TeamLead">Team Leader</option>
+                  <option value="SocialMediaManager">Social Media Manager (SMM)</option>
                   <option value="Employee">Employee</option>
                   <option value="ClientUser">Client User</option>
                   {isSuperAdmin && <option value="Viewer">Viewer (Legacy)</option>}

@@ -123,14 +123,14 @@ export default function ContentCalendar() {
     try {
       const [cals, clisRes, deptsRes, usersRes] = await Promise.all([
         contentCalendarService.getCalendars(),
-        api.get('/clients').catch(() => ({ data: { clients: [] } })),
-        api.get('/users/departments').catch(() => ({ data: { departments: [] } })),
-        api.get('/users').catch(() => ({ data: { users: [] } }))
+        api.get('/clients/options').catch(() => ({ data: [] })),
+        api.get('/users/departments').catch(() => ({ data: [] })),
+        api.get('/users/assignable').catch(() => ({ data: [] }))
       ]);
       setCalendars(cals);
-      setClients(clisRes.data?.clients || []);
-      setDepartments(deptsRes.data?.departments || []);
-      setUsers(usersRes.data?.users || []);
+      setClients(Array.isArray(clisRes.data) ? clisRes.data : (clisRes.data?.clients || []));
+      setDepartments(Array.isArray(deptsRes.data) ? deptsRes.data : (deptsRes.data?.departments || []));
+      setUsers(Array.isArray(usersRes.data) ? usersRes.data : (usersRes.data?.users || []));
 
       if (cals.length > 0) {
         const fullCal = await contentCalendarService.getCalendarById(cals[0].id);
@@ -748,7 +748,7 @@ export default function ContentCalendar() {
       {/* MODAL: NEW CALENDAR */}
       {showNewCalendarModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-gray-900 mb-4">Create Content Calendar</h3>
             <form onSubmit={handleCreateCalendar} className="space-y-4">
               <div>
@@ -768,7 +768,7 @@ export default function ContentCalendar() {
                 <select
                   required
                   value={newCalClient}
-                  onChange={e => setNewCalClient(Number(e.target.value))}
+                  onChange={e => setNewCalClient(e.target.value ? Number(e.target.value) : '')}
                   className="w-full p-2.5 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="">Select a Client...</option>

@@ -10,7 +10,7 @@ import {
 
 const router = express.Router();
 
-const STAFF_ROLES = ['SuperAdmin', 'Manager', 'TeamLead', 'Employee'];
+const STAFF_ROLES = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'];
 
 router.get('/', protect, authorizeRoles(...STAFF_ROLES), getUnifiedReminders);
 router.get('/templates', protect, authorizeRoles(...STAFF_ROLES), getReminderTemplates);

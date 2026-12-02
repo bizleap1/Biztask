@@ -18,6 +18,7 @@ vi.mock('../controllers/userController', () => ({
   updateDepartment: (req: any, res: any) => res.json({ id: 1, name: req.body.name }),
   deleteDepartment: (_req: any, res: any) => res.json({ message: 'Department deleted successfully' }),
   getUsers: (_req: any, res: any) => res.json([]),
+  getAssignableUsers: (_req: any, res: any) => res.json([]),
   getUserById: (_req: any, res: any) => res.json({ id: 1 }),
   createUser: (_req: any, res: any) => res.status(201).json({ id: 1 }),
   updateUser: (_req: any, res: any) => res.json({ id: 1 }),
@@ -28,6 +29,7 @@ vi.mock('../controllers/userController', () => ({
 }));
 
 vi.mock('../controllers/clientController', () => ({
+  getClientOptions: (_req: any, res: any) => res.json([]),
   getClients: (_req: any, res: any) => res.json([]),
   getClientById: (_req: any, res: any) => res.json({ id: 1 }),
   createClient: (_req: any, res: any) => res.status(201).json({ id: 1 }),
@@ -83,5 +85,21 @@ describe('Sprint 3 administration authorization', () => {
     const res = await request(buildApp()).delete('/api/clients/1/memberships/99')
       .set('x-test-role', 'Manager');
     expect(res.status).toBe(200);
+  });
+
+  it('rejects Employee from listing full clients while allowing lightweight client options', async () => {
+    const clientsRes = await request(buildApp()).get('/api/clients').set('x-test-role', 'Employee');
+    expect(clientsRes.status).toBe(403);
+
+    const optionsRes = await request(buildApp()).get('/api/clients/options').set('x-test-role', 'Employee');
+    expect(optionsRes.status).toBe(200);
+  });
+
+  it('allows Employee and SocialMediaManager to list assignable users', async () => {
+    const empRes = await request(buildApp()).get('/api/users/assignable').set('x-test-role', 'Employee');
+    expect(empRes.status).toBe(200);
+
+    const smmRes = await request(buildApp()).get('/api/users/assignable').set('x-test-role', 'SocialMediaManager');
+    expect(smmRes.status).toBe(200);
   });
 });

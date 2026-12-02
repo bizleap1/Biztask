@@ -12,7 +12,7 @@ import {
 } from '../controllers/meetingController';
 
 const router = express.Router();
-const managers = ['SuperAdmin', 'Manager', 'TeamLead'] as const;
+const managers = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'] as const;
 
 router.get('/', protect, getMeetings as any);
 router.get('/:id', protect, getMeetingById as any);

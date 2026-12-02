@@ -102,14 +102,20 @@ describe('Sprint 12 — Content Calendar AI', () => {
     expect(res.body.calendar.title).toBe('Feb Calendar');
   });
 
-  // T12-03: Employee cannot create calendar
-  it('T12-03: Employee cannot create calendar', async () => {
+  // T12-03: Employee and SocialMediaManager can create calendar
+  it('T12-03: Employee can create calendar for a client', async () => {
+    mockPrisma.contentCalendar.findUnique.mockResolvedValue(null);
+    mockPrisma.contentCalendar.create.mockResolvedValue({
+      id: 3, title: 'Test', month: 1, year: 2027,
+      clientId: 1, client: { id: 1, name: 'Acme' }, createdBy: { id: 2, name: 'Emp' }
+    });
+
     const res = await request(app)
       .post('/api/content-calendars')
       .set('Authorization', `Bearer ${empToken}`)
       .send({ title: 'Test', month: 1, year: 2027, clientId: 1 });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
   });
 
   // T12-04: Add item to calendar

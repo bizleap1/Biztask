@@ -15,6 +15,7 @@ vi.mock('../middleware/authMiddleware', () => ({
 vi.mock('../controllers/clientController', () => {
   const ok = (_req: any, res: any) => res.status(200).json({ ok: true });
   return {
+    getClientOptions: ok,
     getClients: ok,
     getClientById: ok,
     createClient: ok,

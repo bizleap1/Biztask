@@ -8,12 +8,13 @@ const userController_1 = require("../controllers/userController");
 const authMiddleware_1 = require("../middleware/authMiddleware");
 const roleMiddleware_1 = require("../middleware/roleMiddleware");
 const router = express_1.default.Router();
-router.get('/departments', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'), userController_1.getDepartments);
+router.get('/departments', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'), userController_1.getDepartments);
+router.get('/assignable', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'), userController_1.getAssignableUsers);
 router.post('/departments', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager'), userController_1.createDepartment);
 router.put('/departments/:id', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager'), userController_1.updateDepartment);
 router.delete('/departments/:id', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin'), userController_1.deleteDepartment);
 router.route('/')
-    .get(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'), userController_1.getUsers)
+    .get(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'), userController_1.getUsers)
     .post(authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)('SuperAdmin', 'Admin'), userController_1.createUser);
 router.route('/:id')
     .get(authMiddleware_1.protect, userController_1.getUserById)

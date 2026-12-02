@@ -81,12 +81,12 @@ export default function Layout() {
               </Link>
             </>
           )}
-          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'MediaEmployee', 'Employee'].includes(role)) && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'MediaEmployee', 'Employee'].includes(role)) && (
             <Link to="/content-calendar" className={getLinkClass('/content-calendar')} onClick={() => setSidebarOpen(false)}>
               <Calendar size={18} /> Content Calendar
             </Link>
           )}
-          {(['Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead', 'ProjectManager'].includes(role)) && (
+          {(['SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead', 'ProjectManager'].includes(role)) && (
             <>
               <Link to="/my-tasks" className={getLinkClass('/my-tasks')} onClick={() => setSidebarOpen(false)}>
                 <CheckSquare size={18} /> My Tasks
@@ -97,6 +97,11 @@ export default function Layout() {
               <Link to="/my-daily-reports" className={getLinkClass('/my-daily-reports')} onClick={() => setSidebarOpen(false)}>
                 <FileText size={18} /> My Daily Reports
               </Link>
+              {role !== 'TeamLead' && role !== 'ProjectManager' && (
+                <Link to="/meetings" className={getLinkClass('/meetings')} onClick={() => setSidebarOpen(false)}>
+                  <Calendar size={18} /> Meetings
+                </Link>
+              )}
             </>
           )}
           {(['SuperAdmin', 'Admin'].includes(role)) && (
@@ -122,17 +127,17 @@ export default function Layout() {
               <Settings size={18} /> Settings
             </Link>
           )}
-          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee', 'DevEmployee', 'MediaEmployee'].includes(role)) && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee'].includes(role)) && (
             <Link to="/reminders" className={getLinkClass('/reminders')} onClick={() => setSidebarOpen(false)}>
               <BellRing size={18} /> Reminders
             </Link>
           )}
-          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'].includes(role)) && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'].includes(role)) && (
             <Link to="/clients" className={getLinkClass('/clients')} onClick={() => setSidebarOpen(false)}>
               <Briefcase size={18} /> Clients
             </Link>
           )}
-          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'Employee'].includes(role)) && (
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'].includes(role)) && (
             <Link to="/sales" className={getLinkClass('/sales')} onClick={() => setSidebarOpen(false)}>
               <TrendingUp size={18} /> Sales Pipeline
             </Link>

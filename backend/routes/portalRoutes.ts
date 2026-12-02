@@ -8,6 +8,8 @@ import {
   approvePortalTask,
   getPortalInvoices,
   getPortalReports,
+  getPortalContentCalendars,
+  decidePortalContentItem,
   createPortalRequest,
   getPortalRequests,
   convertPortalRequest,
@@ -22,6 +24,8 @@ router.get('/tasks/:id', protect, authorizeRoles('ClientUser'), getPortalTaskByI
 router.post('/tasks/:id/approval', protect, authorizeRoles('ClientUser'), approvePortalTask);
 router.get('/invoices', protect, authorizeRoles('ClientUser'), getPortalInvoices);
 router.get('/reports', protect, authorizeRoles('ClientUser'), getPortalReports);
+router.get('/content-calendars', protect, authorizeRoles('ClientUser'), getPortalContentCalendars);
+router.post('/content-calendars/items/:itemId/decision', protect, authorizeRoles('ClientUser'), decidePortalContentItem);
 router.get('/requests', protect, authorizeRoles('ClientUser'), getPortalRequests);
 router.post('/requests', protect, authorizeRoles('ClientUser'), createPortalRequest);
 router.post('/requests/:id/convert', protect, authorizeRoles('SuperAdmin', 'Manager', 'TeamLead'), convertPortalRequest);

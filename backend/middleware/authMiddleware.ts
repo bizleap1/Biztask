@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
 import prisma from '../prismaClient';
+import { getCachedAuthUser, setCachedAuthUser } from '../utils/cache';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -41,20 +42,28 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
     try {
       const decoded: any = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
 
-      const user = await prisma.user.findUnique({
-        where: { id: decoded.id },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          departmentId: true,
-          organizationId: true,
-          isActive: true,
-          mustChangePassword: true,
-          tokenVersion: true,
-        },
-      });
+      type CachedUser = NonNullable<AuthRequest['user']>;
+      let user = getCachedAuthUser<CachedUser>(decoded.id);
+      if (!user) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: decoded.id },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            departmentId: true,
+            organizationId: true,
+            isActive: true,
+            mustChangePassword: true,
+            tokenVersion: true,
+          },
+        });
+        if (dbUser) {
+          user = dbUser;
+          setCachedAuthUser(dbUser.id, dbUser);
+        }
+      }
 
       if (!user) {
         return res.status(401).json({ message: 'Not authorized, user not found' });

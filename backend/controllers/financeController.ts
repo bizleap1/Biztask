@@ -19,7 +19,11 @@ export const getInvoices = async (req: AuthRequest, res: Response) => {
   try {
     const invoices = await prisma.invoice.findMany({
       where: { client: { organizationId: req.user!.organizationId } },
-      include: { client: { select: { id: true, name: true } }, items: true, receipts: true },
+      include: {
+        client: { select: { id: true, name: true, companyName: true, email: true, phone: true } },
+        items: true,
+        receipts: true
+      },
       orderBy: { createdAt: 'desc' }
     });
     res.json(invoices);

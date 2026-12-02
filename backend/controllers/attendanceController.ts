@@ -3,11 +3,16 @@ import prisma from '../prismaClient';
 import { normalizeRole } from '../utils/rbac';
 import { AuthRequest } from '../middleware/authMiddleware';
 
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const startOfIstDay = (value = new Date()) => {
+  const shifted = new Date(value.getTime() + IST_OFFSET_MS);
+  return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
+};
 const startOfUtcDay = (value = new Date()) => new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
 
 export const checkIn = async (req: AuthRequest, res: Response) => {
   try {
-    const workDate = startOfUtcDay();
+    const workDate = startOfIstDay();
     const existing = await prisma.attendance.findFirst({ where: { userId: req.user!.id, workDate, isDeleted: false } });
     if (existing) return res.status(409).json({ message: 'Already checked in today', attendance: existing });
     const record = await prisma.attendance.create({
@@ -22,8 +27,23 @@ export const checkIn = async (req: AuthRequest, res: Response) => {
 
 export const checkOut = async (req: AuthRequest, res: Response) => {
   try {
-    const workDate = startOfUtcDay();
-    const existing = await prisma.attendance.findFirst({ where: { userId: req.user!.id, workDate, isDeleted: false } });
+    const workDate = startOfIstDay();
+    let existing = await prisma.attendance.findFirst({
+      where: { userId: req.user!.id, workDate, isDeleted: false },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (!existing) {
+      // Fallback: find an open check-in within the last 24 hours (handles overnight / UTC boundary shifts)
+      existing = await prisma.attendance.findFirst({
+        where: {
+          userId: req.user!.id,
+          isDeleted: false,
+          checkInAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          checkOutAt: null
+        },
+        orderBy: { checkInAt: 'desc' }
+      });
+    }
     if (!existing) return res.status(400).json({ message: 'Check-in is required before check-out' });
     if (existing.checkOutAt) return res.status(409).json({ message: 'Already checked out today', attendance: existing });
     const record = await prisma.attendance.update({ where: { id: existing.id }, data: { checkOutAt: new Date() } });
@@ -40,7 +60,7 @@ export const getAttendance = async (req: AuthRequest, res: Response) => {
       isDeleted: false,
       user: { organizationId: req.user!.organizationId }
     };
-    if (req.user!.role === 'Employee' || req.user!.role === 'DevEmployee' || req.user!.role === 'MediaEmployee') {
+    if (['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager'].includes(req.user!.role)) {
       where.userId = req.user!.id;
     } else if (req.query.userId) {
       where.userId = Number(req.query.userId);

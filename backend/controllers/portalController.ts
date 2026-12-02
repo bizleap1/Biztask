@@ -96,13 +96,71 @@ export const getPortalInvoices = async (req: AuthRequest, res: Response) => {
     const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
     const invoices = await prisma.invoice.findMany({
       where: { clientId: { in: clientIds }, status: { in: ['Issued', 'PartiallyPaid', 'Paid', 'Overdue'] } },
-      include: { items: true, receipts: true },
+      include: {
+        client: { select: { id: true, name: true, companyName: true, email: true, phone: true } },
+        items: true,
+        receipts: true
+      },
       orderBy: { createdAt: 'desc' }
     });
     res.json(invoices);
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Error loading portal invoices' });
+  }
+};
+
+export const getPortalContentCalendars = async (req: AuthRequest, res: Response) => {
+  try {
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
+    if (clientIds.length === 0) return res.status(403).json({ message: 'No active client account membership' });
+    const calendars = await prisma.contentCalendar.findMany({
+      where: { clientId: { in: clientIds }, isDeleted: false },
+      include: {
+        client: { select: { id: true, name: true, companyName: true } },
+        items: {
+          where: { isDeleted: false },
+          orderBy: { scheduledDate: 'asc' }
+        }
+      },
+      orderBy: [{ year: 'desc' }, { month: 'desc' }]
+    });
+    res.json(calendars);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Error loading portal content calendars' });
+  }
+};
+
+export const decidePortalContentItem = async (req: AuthRequest, res: Response) => {
+  try {
+    const clientIds = await getMembershipClientIds(req.user!.id, req.user!.organizationId);
+    if (clientIds.length === 0) return res.status(403).json({ message: 'No active client account membership' });
+    const itemId = Number(req.params.itemId);
+    const status = req.body.status;
+    const reviewNotes = typeof req.body.reviewNotes === 'string' ? req.body.reviewNotes.trim() : undefined;
+    if (!['Approved', 'Rejected'].includes(status)) {
+      return res.status(400).json({ message: 'Status must be Approved or Rejected' });
+    }
+    const item = await prisma.contentItem.findFirst({
+      where: {
+        id: itemId,
+        isDeleted: false,
+        calendar: { isDeleted: false, clientId: { in: clientIds } }
+      }
+    });
+    if (!item) return res.status(404).json({ message: 'Content item not found' });
+    const updated = await prisma.contentItem.update({
+      where: { id: itemId },
+      data: {
+        status,
+        ...(reviewNotes !== undefined ? { reviewNotes } : {})
+      }
+    });
+    res.json(updated);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Error updating content item approval' });
   }
 };
 

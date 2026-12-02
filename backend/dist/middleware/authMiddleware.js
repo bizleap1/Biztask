@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.protect = exports.getJwtSecret = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const prismaClient_1 = __importDefault(require("../prismaClient"));
+const cache_1 = require("../utils/cache");
 const getJwtSecret = () => {
     const secret = process.env.JWT_SECRET;
     if (!secret) {
@@ -26,20 +27,27 @@ const protect = async (req, res, next) => {
     if (token) {
         try {
             const decoded = jsonwebtoken_1.default.verify(token, (0, exports.getJwtSecret)(), { algorithms: ['HS256'] });
-            const user = await prismaClient_1.default.user.findUnique({
-                where: { id: decoded.id },
-                select: {
-                    id: true,
-                    name: true,
-                    email: true,
-                    role: true,
-                    departmentId: true,
-                    organizationId: true,
-                    isActive: true,
-                    mustChangePassword: true,
-                    tokenVersion: true,
-                },
-            });
+            let user = (0, cache_1.getCachedAuthUser)(decoded.id);
+            if (!user) {
+                const dbUser = await prismaClient_1.default.user.findUnique({
+                    where: { id: decoded.id },
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        role: true,
+                        departmentId: true,
+                        organizationId: true,
+                        isActive: true,
+                        mustChangePassword: true,
+                        tokenVersion: true,
+                    },
+                });
+                if (dbUser) {
+                    user = dbUser;
+                    (0, cache_1.setCachedAuthUser)(dbUser.id, dbUser);
+                }
+            }
             if (!user) {
                 return res.status(401).json({ message: 'Not authorized, user not found' });
             }

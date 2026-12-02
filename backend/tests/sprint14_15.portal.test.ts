@@ -19,6 +19,8 @@ vi.mock('../controllers/portalController', () => ({
   approvePortalTask: (req: any, res: any) => res.json({ id: 1, clientApprovalStatus: req.body.status }),
   getPortalInvoices: (_req: any, res: any) => res.json([]),
   getPortalReports: (_req: any, res: any) => res.json([]),
+  getPortalContentCalendars: (_req: any, res: any) => res.json([]),
+  decidePortalContentItem: (req: any, res: any) => res.json({ id: 1, status: req.body?.status }),
   getPortalRequests: (_req: any, res: any) => res.json([]),
   createPortalRequest: (_req: any, res: any) => res.status(201).json({ id: 1 }),
   convertPortalRequest: (_req: any, res: any) => res.status(201).json({ id: 1 }),
@@ -60,5 +62,16 @@ describe('Sprint 14/15 portal workflows', () => {
     const res = await request(buildApp()).get('/api/portal/preview/1')
       .set('x-test-role', 'Manager');
     expect(res.status).toBe(200);
+  });
+
+  it('allows ClientUser to view and decide portal content calendar items', async () => {
+    const listRes = await request(buildApp()).get('/api/portal/content-calendars').set('x-test-role', 'ClientUser');
+    expect(listRes.status).toBe(200);
+
+    const decisionRes = await request(buildApp())
+      .post('/api/portal/content-calendars/items/1/decision')
+      .set('x-test-role', 'ClientUser')
+      .send({ status: 'Approved' });
+    expect(decisionRes.status).toBe(200);
   });
 });
