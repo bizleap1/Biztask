@@ -6,6 +6,7 @@ import { createNotification } from '../utils/notificationUtils';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { canGrantRole, isEmployeeLevelRole, roleMatches } from '../utils/rbac';
 import { invalidateAuthUserCache, invalidateDashboardCache } from '../utils/cache';
+import { normalizeWhatsAppNumber } from '../utils/contactUtils';
 
 import prisma from '../prismaClient';
 
@@ -147,6 +148,7 @@ export const getAssignableUsers = async (req: AuthRequest, res: Response) => {
 export const getUsers = async (req: AuthRequest, res: Response) => {
   try {
     const isAdminOrManager = roleMatches(req.user?.role || '', ['SuperAdmin', 'Admin', 'OperationsManager']);
+    const canViewContactInfo = isAdminOrManager || req.user?.role === 'TeamLead';
     const whereClause: any = {
       role: { not: 'SuperAdmin' },
       organizationId: req.user!.organizationId
@@ -155,7 +157,15 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
       whereClause.id = req.user.id;
     } else if (req.user?.role === 'TeamLead') {
       whereClause.teamMemberships = {
-        some: { team: { isActive: true, leadId: req.user.id } }
+        some: {
+          team: {
+            isActive: true,
+            OR: [
+              { leadId: req.user.id },
+              { members: { some: { userId: req.user.id } } },
+            ],
+          }
+        }
       };
     } else if (req.user?.role === 'ProjectManager') {
       whereClause.projectMemberships = {
@@ -172,12 +182,15 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
       select: {
         id: true,
         name: true,
-        username: isAdminOrManager,
-        email: isAdminOrManager,
+        username: canViewContactInfo,
+        email: canViewContactInfo,
+        phone: canViewContactInfo,
+        whatsappNumber: canViewContactInfo,
         role: true,
         departmentId: true,
         designation: true,
         isActive: true,
+        mustChangePassword: isAdminOrManager,
         createdAt: isAdminOrManager,
         resetPasswordRequested: isAdminOrManager,
         canResetPassword: isAdminOrManager,
@@ -202,6 +215,8 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
         name: true,
         username: true,
         email: true,
+        phone: true,
+        whatsappNumber: true,
         role: true,
         organizationId: true,
         departmentId: true,
@@ -262,9 +277,11 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
 // @access  Private/SuperAdmin, Manager
 export const createUser = async (req: AuthRequest, res: Response) => {
   try {
-    const { name, username: rawUsername, email, password, role, departmentId, designation } = req.body;
+    const { name, username: rawUsername, email, phone, whatsappNumber, password, role, departmentId, designation } = req.body;
     const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const cleanName = typeof name === 'string' ? name.trim() : '';
+    const normalizedWa = normalizeWhatsAppNumber(whatsappNumber || phone);
+    const normalizedPhone = normalizeWhatsAppNumber(phone) || normalizedWa;
 
     const toSlug = (val: string) =>
       val
@@ -335,6 +352,8 @@ export const createUser = async (req: AuthRequest, res: Response) => {
         name: cleanName || name,
         username,
         email: cleanEmail || null,
+        phone: normalizedPhone,
+        whatsappNumber: normalizedWa,
         password: hashedPassword,
         role,
         organizationId: req.user!.organizationId,
@@ -344,6 +363,8 @@ export const createUser = async (req: AuthRequest, res: Response) => {
         isActive: true,
       },
     });
+
+    invalidateDashboardCache(req.user!.organizationId);
 
     await createActivityLog({
       userId: req.user!.id,
@@ -368,6 +389,8 @@ export const createUser = async (req: AuthRequest, res: Response) => {
       name: user.name,
       username: user.username,
       email: user.email,
+      phone: user.phone,
+      whatsappNumber: user.whatsappNumber,
       role: user.role,
       designation: user.designation,
       isActive: user.isActive,
@@ -399,7 +422,25 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ message: 'Only SuperAdmin can modify SuperAdmin accounts' });
     }
 
-    const { name, username: rawUsername, role, departmentId, designation, isActive } = req.body;
+    const { name, username: rawUsername, email, phone, whatsappNumber, role, departmentId, designation, isActive } = req.body;
+
+    let nextEmail = user.email;
+    if (typeof email === 'string') {
+      const candidateEmail = email.trim().toLowerCase();
+      if (candidateEmail && candidateEmail !== (user.email || '').toLowerCase()) {
+        const duplicateEmail = await prisma.user.findFirst({
+          where: { email: { equals: candidateEmail, mode: 'insensitive' }, id: { not: targetId } },
+          select: { id: true },
+        });
+        if (duplicateEmail) {
+          return res.status(400).json({ message: 'A user with this email already exists' });
+        }
+      }
+      nextEmail = candidateEmail || null;
+    }
+
+    const nextWa = whatsappNumber !== undefined ? normalizeWhatsAppNumber(whatsappNumber) : user.whatsappNumber;
+    const nextPhone = phone !== undefined ? (normalizeWhatsAppNumber(phone) || nextWa) : (user.phone || nextWa);
 
     let nextUsername = user.username;
     if (typeof rawUsername === 'string' && rawUsername.trim()) {
@@ -458,6 +499,9 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
       data: {
         name: name || user.name,
         username: nextUsername,
+        email: nextEmail,
+        whatsappNumber: nextWa,
+        phone: nextPhone,
         role: role || user.role,
         departmentId: assignedDepartmentId,
         designation: designation !== undefined ? designation : user.designation,
@@ -468,6 +512,8 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
         name: true,
         username: true,
         email: true,
+        phone: true,
+        whatsappNumber: true,
         role: true,
         departmentId: true,
         designation: true,

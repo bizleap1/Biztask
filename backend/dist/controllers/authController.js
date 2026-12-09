@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.logout = exports.logoutAll = exports.getMe = exports.googleAuth = exports.executePasswordReset = exports.requestPasswordReset = exports.changePassword = exports.setup = exports.login = void 0;
+exports.logout = exports.logoutAll = exports.getMe = exports.updateMyProfile = exports.googleAuth = exports.executePasswordReset = exports.requestPasswordReset = exports.changePassword = exports.setup = exports.login = void 0;
 const crypto_1 = __importDefault(require("crypto"));
 const authMiddleware_1 = require("../middleware/authMiddleware");
 const notificationUtils_1 = require("../utils/notificationUtils");
@@ -12,6 +12,7 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const zod_1 = require("zod");
 const activityLogUtils_1 = require("../utils/activityLogUtils");
 const cache_1 = require("../utils/cache");
+const contactUtils_1 = require("../utils/contactUtils");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 const loginSchema = zod_1.z.object({
     username: zod_1.z.string().trim().min(1).optional(),
@@ -23,6 +24,13 @@ const loginSchema = zod_1.z.object({
 const changePasswordSchema = zod_1.z.object({
     oldPassword: zod_1.z.string().min(1, 'Old password is required'),
     newPassword: zod_1.z.string().min(6, 'New password must be at least 6 characters'),
+    email: zod_1.z.string().trim().optional(),
+    whatsappNumber: zod_1.z.string().trim().optional(),
+});
+const updateProfileSchema = zod_1.z.object({
+    email: zod_1.z.string().trim().min(1, 'Working Gmail / email is required'),
+    whatsappNumber: zod_1.z.string().trim().min(1, 'Working WhatsApp number is required'),
+    phone: zod_1.z.string().trim().optional(),
 });
 const emailSchema = zod_1.z.object({
     email: zod_1.z.string().trim().min(1).optional(),
@@ -67,6 +75,8 @@ const login = async (req, res) => {
                 name: true,
                 username: true,
                 email: true,
+                phone: true,
+                whatsappNumber: true,
                 password: true,
                 role: true,
                 departmentId: true,
@@ -113,6 +123,8 @@ const login = async (req, res) => {
                 name: user.name,
                 username: user.username,
                 email: user.email,
+                phone: user.phone,
+                whatsappNumber: user.whatsappNumber,
                 role: user.role,
                 departmentId: user.departmentId,
                 designation: user.designation,
@@ -194,7 +206,7 @@ const changePassword = async (req, res) => {
         if (!parsed.success) {
             return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
         }
-        const { oldPassword, newPassword } = parsed.data;
+        const { oldPassword, newPassword, email, whatsappNumber } = parsed.data;
         const userId = req.user?.id;
         if (!userId) {
             return res.status(401).json({ message: 'Not authenticated' });
@@ -207,16 +219,53 @@ const changePassword = async (req, res) => {
         if (!isMatch) {
             return res.status(400).json({ message: 'Incorrect old password' });
         }
+        const submittedEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
+        const finalEmail = submittedEmail ?? user.email ?? null;
+        const submittedWa = typeof whatsappNumber === 'string' && whatsappNumber.trim() ? whatsappNumber.trim() : null;
+        const normalizedWa = submittedWa ? (0, contactUtils_1.normalizeWhatsAppNumber)(submittedWa) : null;
+        if (user.mustChangePassword === true) {
+            if (!finalEmail || !(0, contactUtils_1.isValidEmailAddress)(finalEmail)) {
+                return res.status(400).json({ message: 'Please enter a valid working Gmail / email address.' });
+            }
+            if (!normalizedWa || !(0, contactUtils_1.isValidWhatsAppNumber)(normalizedWa)) {
+                return res.status(400).json({ message: 'Please enter a valid 10-15 digit WhatsApp number (with or without 91).' });
+            }
+        }
+        else {
+            if (submittedEmail && !(0, contactUtils_1.isValidEmailAddress)(submittedEmail)) {
+                return res.status(400).json({ message: 'Please enter a valid email address.' });
+            }
+            if (submittedWa && (!normalizedWa || !(0, contactUtils_1.isValidWhatsAppNumber)(normalizedWa))) {
+                return res.status(400).json({ message: 'Please enter a valid 10-15 digit WhatsApp number.' });
+            }
+        }
+        if (submittedEmail) {
+            const emailTaken = await prismaClient_1.default.user.findFirst({
+                where: { email: { equals: submittedEmail, mode: 'insensitive' }, id: { not: userId } },
+                select: { id: true },
+            });
+            if (emailTaken) {
+                return res.status(400).json({ message: 'This email is already associated with another account.' });
+            }
+        }
         const salt = await bcrypt_1.default.genSalt(10);
         const hashedPassword = await bcrypt_1.default.hash(newPassword, salt);
         const updatedUser = await prismaClient_1.default.user.update({
             where: { id: userId },
-            data: { password: hashedPassword, mustChangePassword: false, tokenVersion: { increment: 1 } },
+            data: {
+                password: hashedPassword,
+                mustChangePassword: false,
+                tokenVersion: { increment: 1 },
+                ...(submittedEmail ? { email: submittedEmail } : {}),
+                ...(normalizedWa ? { whatsappNumber: normalizedWa, phone: user.phone || normalizedWa } : {}),
+            },
             select: {
                 id: true,
                 name: true,
                 username: true,
                 email: true,
+                phone: true,
+                whatsappNumber: true,
                 role: true,
                 designation: true,
                 departmentId: true,
@@ -227,6 +276,7 @@ const changePassword = async (req, res) => {
             },
         });
         (0, cache_1.invalidateAuthUserCache)(userId);
+        (0, cache_1.invalidateDashboardCache)(updatedUser.organizationId);
         (0, cache_1.setCachedAuthUser)(updatedUser.id, {
             id: updatedUser.id,
             name: updatedUser.name,
@@ -260,6 +310,9 @@ const changePassword = async (req, res) => {
             token,
             mustChangePassword: false,
             role: updatedUser.role,
+            email: updatedUser.email,
+            phone: updatedUser.phone,
+            whatsappNumber: updatedUser.whatsappNumber,
         });
     }
     catch (error) {
@@ -430,6 +483,88 @@ const googleAuth = async (req, res) => {
     }
 };
 exports.googleAuth = googleAuth;
+const updateMyProfile = async (req, res) => {
+    try {
+        const parsed = updateProfileSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid profile input' });
+        }
+        const userId = req.user?.id;
+        if (!userId) {
+            return res.status(401).json({ message: 'Not authenticated' });
+        }
+        const cleanEmail = parsed.data.email.trim().toLowerCase();
+        if (!(0, contactUtils_1.isValidEmailAddress)(cleanEmail)) {
+            return res.status(400).json({ message: 'Please enter a valid working Gmail / email address.' });
+        }
+        const normalizedWa = (0, contactUtils_1.normalizeWhatsAppNumber)(parsed.data.whatsappNumber);
+        if (!normalizedWa || !(0, contactUtils_1.isValidWhatsAppNumber)(normalizedWa)) {
+            return res.status(400).json({ message: 'Please enter a valid 10-15 digit WhatsApp number.' });
+        }
+        const normalizedPhone = parsed.data.phone?.trim()
+            ? (0, contactUtils_1.normalizeWhatsAppNumber)(parsed.data.phone) || normalizedWa
+            : normalizedWa;
+        const emailTaken = await prismaClient_1.default.user.findFirst({
+            where: { email: { equals: cleanEmail, mode: 'insensitive' }, id: { not: userId } },
+            select: { id: true },
+        });
+        if (emailTaken) {
+            return res.status(400).json({ message: 'This email is already in use by another user.' });
+        }
+        const updatedUser = await prismaClient_1.default.user.update({
+            where: { id: userId },
+            data: {
+                email: cleanEmail,
+                whatsappNumber: normalizedWa,
+                phone: normalizedPhone,
+            },
+            select: {
+                id: true,
+                name: true,
+                username: true,
+                email: true,
+                phone: true,
+                whatsappNumber: true,
+                role: true,
+                designation: true,
+                departmentId: true,
+                organizationId: true,
+                isActive: true,
+                mustChangePassword: true,
+                tokenVersion: true,
+            },
+        });
+        (0, cache_1.invalidateAuthUserCache)(userId);
+        (0, cache_1.invalidateDashboardCache)(updatedUser.organizationId);
+        (0, cache_1.setCachedAuthUser)(updatedUser.id, {
+            id: updatedUser.id,
+            name: updatedUser.name,
+            email: updatedUser.email,
+            role: updatedUser.role,
+            designation: updatedUser.designation,
+            departmentId: updatedUser.departmentId,
+            organizationId: updatedUser.organizationId,
+            isActive: updatedUser.isActive,
+            mustChangePassword: updatedUser.mustChangePassword,
+            tokenVersion: updatedUser.tokenVersion ?? 0,
+        });
+        res.json({
+            id: updatedUser.id,
+            name: updatedUser.name,
+            username: updatedUser.username,
+            email: updatedUser.email,
+            phone: updatedUser.phone,
+            whatsappNumber: updatedUser.whatsappNumber,
+            role: updatedUser.role,
+            designation: updatedUser.designation,
+        });
+    }
+    catch (error) {
+        console.error('Update My Profile Error:', error);
+        res.status(500).json({ message: 'Failed to update contact details' });
+    }
+};
+exports.updateMyProfile = updateMyProfile;
 const getMe = async (req, res) => {
     try {
         const user = await prismaClient_1.default.user.findUnique({

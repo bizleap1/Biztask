@@ -14,6 +14,7 @@ const mockPrisma = vi.hoisted(() => ({
   },
   user: {
     findMany: vi.fn(),
+    findFirst: vi.fn(),
   },
   dailyReport: {
     findMany: vi.fn(),
@@ -36,7 +37,12 @@ vi.mock('../middleware/authMiddleware', () => ({
     }
     try {
       const decoded = jwt.verify(auth.slice(7), JWT_SECRET) as any;
-      req.user = { id: decoded.id, role: decoded.role, tokenVersion: decoded.tv ?? 0 };
+      req.user = {
+        id: decoded.id,
+        role: decoded.role,
+        organizationId: decoded.organizationId ?? 1,
+        tokenVersion: decoded.tv ?? 0,
+      };
       next();
     } catch {
       return res.status(401).json({ message: 'Token invalid' });
@@ -224,5 +230,52 @@ describe('Sprint 7 — Reminders & Manual Channels API', () => {
     expect(res.body.subject).toBe('Upcoming Deadline: Design Review');
     expect(res.body.mailtoUrl).toContain('mailto:alice%40biz.com');
     expect(res.body.gmailComposeUrl).toContain('https://mail.google.com/mail/?view=cm&fs=1');
+  });
+
+  it('GET /api/reminders/contacts returns synced staff WhatsApp & emails', async () => {
+    mockPrisma.user.findMany.mockResolvedValueOnce([
+      {
+        id: 9,
+        name: 'Isha Khatre',
+        username: 'isha.khatre',
+        role: 'Employee',
+        designation: 'Social Media Manager',
+        email: 'isha@gmail.com',
+        phone: '919876543210',
+        whatsappNumber: '919876543210',
+      },
+    ]);
+
+    const app = buildApp();
+    const token = makeToken({ id: 3, role: 'TeamLead' });
+    const res = await request(app)
+      .get('/api/reminders/contacts')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.contacts).toHaveLength(1);
+    expect(res.body.contacts[0].whatsappNumber).toBe('919876543210');
+  });
+
+  it('POST /api/reminders/whatsapp-link auto-fetches WhatsApp number from DB when targetUserId is provided', async () => {
+    mockPrisma.user.findFirst.mockResolvedValueOnce({
+      name: 'Isha Khatre',
+      whatsappNumber: '919876543210',
+      phone: '919876543210',
+    });
+
+    const app = buildApp();
+    const token = makeToken({ id: 3, role: 'TeamLead' });
+    const res = await request(app)
+      .post('/api/reminders/whatsapp-link')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        targetUserId: 9,
+        customMessage: 'Please check your task.',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.phone).toBe('919876543210');
+    expect(res.body.url).toContain('https://wa.me/919876543210?text=');
   });
 });

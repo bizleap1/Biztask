@@ -1,8 +1,9 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Outlet, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, CheckSquare, FileText, Settings, LogOut, Users, Activity, Menu, X, Calendar, Briefcase, BarChart3, BellRing, TrendingUp, WalletCards, Clock } from 'lucide-react';
+import { Home, CheckSquare, FileText, Settings, LogOut, Users, Activity, Menu, X, Calendar, Briefcase, BarChart3, BellRing, TrendingUp, WalletCards, Clock, AlertCircle } from 'lucide-react';
 import Logo from './Logo';
 import { hasContentCalendarAccess, normalizeRole } from '../utils/roles';
+import { authService } from '../services/authService';
 
 const NotificationBell = lazy(() => import('./NotificationBell'));
 
@@ -10,10 +11,47 @@ export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  // We'll replace this with real auth state later
   const userStr = sessionStorage.getItem('user');
   const user = JSON.parse(userStr || '{}');
   const role = normalizeRole(user.role || '');
+  const [missingContact, setMissingContact] = useState<boolean>(
+    role !== 'ClientUser' && (!user.whatsappNumber || !user.email)
+  );
+
+  useEffect(() => {
+    if (!userStr || role === 'ClientUser') return;
+    let active = true;
+    const syncContactStatus = async () => {
+      try {
+        const me = await authService.getMe();
+        if (!active || !me) return;
+        const stored = JSON.parse(sessionStorage.getItem('user') || '{}');
+        sessionStorage.setItem(
+          'user',
+          JSON.stringify({
+            ...stored,
+            email: me.email,
+            whatsappNumber: me.whatsappNumber,
+            phone: me.phone,
+          })
+        );
+        setMissingContact(!me.whatsappNumber || !me.email);
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+    void syncContactStatus();
+
+    const handleUserUpdated = () => {
+      const latest = JSON.parse(sessionStorage.getItem('user') || '{}');
+      setMissingContact(!latest.whatsappNumber || !latest.email);
+    };
+    window.addEventListener('bizleap-user-updated', handleUserUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener('bizleap-user-updated', handleUserUpdated);
+    };
+  }, [role, userStr]);
 
   if (!userStr) {
     return <Navigate to="/login" replace />;
@@ -124,7 +162,7 @@ export default function Layout() {
               <Activity size={18} /> Activity Logs
             </Link>
           )}
-          {role === 'SuperAdmin' && (
+          {role !== 'ClientUser' && (
             <Link to="/settings" className={getLinkClass('/settings')} onClick={() => setSidebarOpen(false)}>
               <Settings size={18} /> Settings
             </Link>
@@ -208,6 +246,22 @@ export default function Layout() {
           </div>
         </header>
         <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8">
+          {missingContact && !location.pathname.startsWith('/settings') && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-amber-900">
+              <div className="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm">
+                <AlertCircle size={18} className="text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+                <span>
+                  Please add your <strong>Working WhatsApp Number &amp; Gmail</strong> so Admins and Team Leads can reach you.
+                </span>
+              </div>
+              <Link
+                to="/settings"
+                className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                Update in Settings &rarr;
+              </Link>
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

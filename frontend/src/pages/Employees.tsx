@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, Plus, Edit, Eye, UserX, UserCheck, Shield, Trash2, Mail, Copy, Check, ExternalLink } from 'lucide-react';
+import { Search, Plus, Edit, Eye, UserX, UserCheck, Shield, Trash2, Mail, Copy, Check, ExternalLink, MessageCircle } from 'lucide-react';
 import { userService } from '../services/userService';
 import api from '../services/api';
 
@@ -61,6 +61,7 @@ export default function Employees() {
     name: '',
     username: '',
     email: '',
+    whatsappNumber: '',
     password: '',
     role: '',
     departmentId: '',
@@ -132,7 +133,7 @@ export default function Employees() {
         });
       }
       // Reset form
-      setFormData({ name: '', username: '', email: '', password: '', role: '', departmentId: '', designation: '', isActive: true });
+      setFormData({ name: '', username: '', email: '', whatsappNumber: '', password: '', role: '', departmentId: '', designation: '', isActive: true });
       setUsernameTouched(false);
     } catch (error: any) {
       if (popupWindow && !popupWindow.closed) {
@@ -182,7 +183,8 @@ export default function Employees() {
     setFormData({
       name: emp.name,
       username: emp.username || '',
-      email: emp.email,
+      email: emp.email || '',
+      whatsappNumber: emp.whatsappNumber || emp.phone || '',
       password: '', // Do not allow edit here
       role: emp.role,
       departmentId: emp.departmentId || '',
@@ -249,7 +251,7 @@ export default function Employees() {
             setFormError('');
             setSuccessMsg(null);
             setUsernameTouched(false);
-            setFormData({ name: '', username: '', email: '', password: '', role: '', departmentId: '', designation: '', isActive: true });
+            setFormData({ name: '', username: '', email: '', whatsappNumber: '', password: '', role: '', departmentId: '', designation: '', isActive: true });
             setShowAddModal(true);
           }}
           className="w-full sm:w-auto justify-center bg-[var(--color-brand-black)] hover:bg-[var(--color-brand-matte)] text-white font-medium py-2.5 sm:py-2 px-5 rounded-full flex items-center gap-2 shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5"
@@ -390,7 +392,16 @@ export default function Employees() {
                           <p className="font-medium text-gray-900">{emp.name}</p>
                           <p className="text-xs text-gray-500">
                             {emp.username ? <span className="font-mono font-semibold text-indigo-600 mr-2">@{emp.username}</span> : null}
-                            {emp.email}
+                            {emp.email || <span className="text-amber-600">No email</span>}
+                          </p>
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            {emp.whatsappNumber || emp.phone ? (
+                              <span className="font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                WA: +{emp.whatsappNumber || emp.phone}
+                              </span>
+                            ) : (
+                              <span className="text-amber-600">WhatsApp not added</span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -415,6 +426,17 @@ export default function Employees() {
                       )}
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
+                      {(emp.whatsappNumber || emp.phone) && (
+                        <a
+                          href={`https://wa.me/${String(emp.whatsappNumber || emp.phone).replace(/[^\d]/g, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex text-gray-400 hover:text-emerald-600 transition-colors"
+                          title={`WhatsApp ${emp.name}`}
+                        >
+                          <MessageCircle size={18} />
+                        </a>
+                      )}
                       <a
                         href={buildGmailComposeUrl({
                           email: emp.email,
@@ -611,6 +633,14 @@ export default function Employees() {
                 <input type="text" value={formData.username} onChange={e => setFormData({...formData, username: e.target.value.toLowerCase().replace(/\s+/g, '.')})} className="w-full px-3 py-2 border rounded-md font-mono text-sm" />
               </div>
               <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Working Gmail / Email</label>
+                <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} placeholder="employee@gmail.com" className="w-full px-3 py-2 border rounded-md text-sm" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Working WhatsApp Number</label>
+                <input type="text" value={formData.whatsappNumber} onChange={e => setFormData({...formData, whatsappNumber: e.target.value})} placeholder="e.g. 919876543210" className="w-full px-3 py-2 border rounded-md font-mono text-sm" />
+              </div>
+              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
                 <select required value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})} className="w-full px-3 py-2 border rounded-md" disabled={selectedEmp.id === loggedInUser.id}>
                   {isSuperAdmin && <option value="SuperAdmin">SuperAdmin</option>}
@@ -705,6 +735,12 @@ export default function Employees() {
                   <p className="font-semibold">{selectedEmp.designation || '-'}</p>
                 </div>
                 <div>
+                  <p className="text-gray-500">WhatsApp Number</p>
+                  <p className="font-semibold font-mono text-emerald-700">
+                    {selectedEmp.whatsappNumber || selectedEmp.phone ? `+${selectedEmp.whatsappNumber || selectedEmp.phone}` : 'Not added yet'}
+                  </p>
+                </div>
+                <div>
                   <p className="text-gray-500">Joined</p>
                   <p className="font-semibold">{new Date(selectedEmp.createdAt).toLocaleDateString()}</p>
                 </div>
@@ -715,19 +751,31 @@ export default function Employees() {
                 </div>
               )}
             </div>
-            <div className="p-4 border-t flex justify-between items-center gap-2">
-              <a
-                href={buildGmailComposeUrl({
-                  email: selectedEmp.email,
-                  name: selectedEmp.name,
-                  username: selectedEmp.username || selectedEmp.email || '',
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-md text-xs font-semibold"
-              >
-                <Mail size={14} /> Open Gmail
-              </a>
+            <div className="p-4 border-t flex flex-wrap justify-between items-center gap-2">
+              <div className="flex items-center gap-2">
+                {(selectedEmp.whatsappNumber || selectedEmp.phone) && (
+                  <a
+                    href={`https://wa.me/${String(selectedEmp.whatsappNumber || selectedEmp.phone).replace(/[^\d]/g, '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-md text-xs font-semibold"
+                  >
+                    <MessageCircle size={14} /> WhatsApp
+                  </a>
+                )}
+                <a
+                  href={buildGmailComposeUrl({
+                    email: selectedEmp.email,
+                    name: selectedEmp.name,
+                    username: selectedEmp.username || selectedEmp.email || '',
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-md text-xs font-semibold"
+                >
+                  <Mail size={14} /> Open Gmail
+                </a>
+              </div>
               <button onClick={() => setShowViewModal(false)} className="px-4 py-2 badge-neutral rounded-md hover:bg-gray-200">Close</button>
             </div>
           </div>

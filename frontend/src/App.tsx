@@ -120,7 +120,7 @@ function App() {
           </AuthGuard>
         } />
         <Route path="settings" element={
-          <AuthGuard allowedRoles={['SuperAdmin']}>
+          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee', 'DevEmployee', 'MediaEmployee', 'Viewer']}>
             <Settings />
           </AuthGuard>
         } />

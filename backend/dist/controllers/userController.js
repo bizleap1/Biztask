@@ -10,6 +10,7 @@ const activityLogUtils_1 = require("../utils/activityLogUtils");
 const notificationUtils_1 = require("../utils/notificationUtils");
 const rbac_1 = require("../utils/rbac");
 const cache_1 = require("../utils/cache");
+const contactUtils_1 = require("../utils/contactUtils");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @desc    Get all users
 // @route   GET /api/users
@@ -160,6 +161,7 @@ exports.getAssignableUsers = getAssignableUsers;
 const getUsers = async (req, res) => {
     try {
         const isAdminOrManager = (0, rbac_1.roleMatches)(req.user?.role || '', ['SuperAdmin', 'Admin', 'OperationsManager']);
+        const canViewContactInfo = isAdminOrManager || req.user?.role === 'TeamLead';
         const whereClause = {
             role: { not: 'SuperAdmin' },
             organizationId: req.user.organizationId
@@ -169,7 +171,15 @@ const getUsers = async (req, res) => {
         }
         else if (req.user?.role === 'TeamLead') {
             whereClause.teamMemberships = {
-                some: { team: { isActive: true, leadId: req.user.id } }
+                some: {
+                    team: {
+                        isActive: true,
+                        OR: [
+                            { leadId: req.user.id },
+                            { members: { some: { userId: req.user.id } } },
+                        ],
+                    }
+                }
             };
         }
         else if (req.user?.role === 'ProjectManager') {
@@ -186,12 +196,15 @@ const getUsers = async (req, res) => {
             select: {
                 id: true,
                 name: true,
-                username: isAdminOrManager,
-                email: isAdminOrManager,
+                username: canViewContactInfo,
+                email: canViewContactInfo,
+                phone: canViewContactInfo,
+                whatsappNumber: canViewContactInfo,
                 role: true,
                 departmentId: true,
                 designation: true,
                 isActive: true,
+                mustChangePassword: isAdminOrManager,
                 createdAt: isAdminOrManager,
                 resetPasswordRequested: isAdminOrManager,
                 canResetPassword: isAdminOrManager,
@@ -217,6 +230,8 @@ const getUserById = async (req, res) => {
                 name: true,
                 username: true,
                 email: true,
+                phone: true,
+                whatsappNumber: true,
                 role: true,
                 organizationId: true,
                 departmentId: true,
@@ -278,9 +293,11 @@ exports.getUserById = getUserById;
 // @access  Private/SuperAdmin, Manager
 const createUser = async (req, res) => {
     try {
-        const { name, username: rawUsername, email, password, role, departmentId, designation } = req.body;
+        const { name, username: rawUsername, email, phone, whatsappNumber, password, role, departmentId, designation } = req.body;
         const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
         const cleanName = typeof name === 'string' ? name.trim() : '';
+        const normalizedWa = (0, contactUtils_1.normalizeWhatsAppNumber)(whatsappNumber || phone);
+        const normalizedPhone = (0, contactUtils_1.normalizeWhatsAppNumber)(phone) || normalizedWa;
         const toSlug = (val) => val
             .trim()
             .toLowerCase()
@@ -345,6 +362,8 @@ const createUser = async (req, res) => {
                 name: cleanName || name,
                 username,
                 email: cleanEmail || null,
+                phone: normalizedPhone,
+                whatsappNumber: normalizedWa,
                 password: hashedPassword,
                 role,
                 organizationId: req.user.organizationId,
@@ -354,6 +373,7 @@ const createUser = async (req, res) => {
                 isActive: true,
             },
         });
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         await (0, activityLogUtils_1.createActivityLog)({
             userId: req.user.id,
             action: 'EMPLOYEE_CREATED',
@@ -375,6 +395,8 @@ const createUser = async (req, res) => {
             name: user.name,
             username: user.username,
             email: user.email,
+            phone: user.phone,
+            whatsappNumber: user.whatsappNumber,
             role: user.role,
             designation: user.designation,
             isActive: user.isActive,
@@ -404,7 +426,23 @@ const updateUser = async (req, res) => {
         if (user.role === 'SuperAdmin' && req.user?.role !== 'SuperAdmin') {
             return res.status(403).json({ message: 'Only SuperAdmin can modify SuperAdmin accounts' });
         }
-        const { name, username: rawUsername, role, departmentId, designation, isActive } = req.body;
+        const { name, username: rawUsername, email, phone, whatsappNumber, role, departmentId, designation, isActive } = req.body;
+        let nextEmail = user.email;
+        if (typeof email === 'string') {
+            const candidateEmail = email.trim().toLowerCase();
+            if (candidateEmail && candidateEmail !== (user.email || '').toLowerCase()) {
+                const duplicateEmail = await prismaClient_1.default.user.findFirst({
+                    where: { email: { equals: candidateEmail, mode: 'insensitive' }, id: { not: targetId } },
+                    select: { id: true },
+                });
+                if (duplicateEmail) {
+                    return res.status(400).json({ message: 'A user with this email already exists' });
+                }
+            }
+            nextEmail = candidateEmail || null;
+        }
+        const nextWa = whatsappNumber !== undefined ? (0, contactUtils_1.normalizeWhatsAppNumber)(whatsappNumber) : user.whatsappNumber;
+        const nextPhone = phone !== undefined ? ((0, contactUtils_1.normalizeWhatsAppNumber)(phone) || nextWa) : (user.phone || nextWa);
         let nextUsername = user.username;
         if (typeof rawUsername === 'string' && rawUsername.trim()) {
             const candidate = rawUsername.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '.').replace(/^\.+|\.+$/g, '');
@@ -459,6 +497,9 @@ const updateUser = async (req, res) => {
             data: {
                 name: name || user.name,
                 username: nextUsername,
+                email: nextEmail,
+                whatsappNumber: nextWa,
+                phone: nextPhone,
                 role: role || user.role,
                 departmentId: assignedDepartmentId,
                 designation: designation !== undefined ? designation : user.designation,
@@ -469,6 +510,8 @@ const updateUser = async (req, res) => {
                 name: true,
                 username: true,
                 email: true,
+                phone: true,
+                whatsappNumber: true,
                 role: true,
                 departmentId: true,
                 designation: true,

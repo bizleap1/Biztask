@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   CheckSquare,
   Clock,
+  Mail,
+  MessageCircle,
   Plus,
   RefreshCw,
   Trash2,
@@ -20,7 +22,10 @@ interface TeamMember {
   user: {
     id: number;
     name: string;
-    email?: string;
+    username?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    whatsappNumber?: string | null;
     role: string;
     designation?: string | null;
     isActive?: boolean;
@@ -362,12 +367,43 @@ export default function TeamLeadDashboard() {
                               <div className="min-w-0">
                                 <p className="text-sm font-medium text-gray-900 truncate">{member.name}</p>
                                 <p className="text-xs text-gray-500 truncate">
+                                  {member.username ? `@${member.username} · ` : ''}
                                   {member.role}
                                   {member.designation ? ` · ${member.designation}` : ''}
                                 </p>
+                                <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                                  {member.whatsappNumber || member.phone ? (
+                                    <span className="font-mono text-emerald-700 mr-2">WA: +{member.whatsappNumber || member.phone}</span>
+                                  ) : (
+                                    <span className="text-amber-600 mr-2">No WhatsApp</span>
+                                  )}
+                                  {member.email || 'No email'}
+                                </p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                              {(member.whatsappNumber || member.phone) && (
+                                <a
+                                  href={`https://wa.me/${String(member.whatsappNumber || member.phone).replace(/[^\d]/g, '')}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                                  title={`WhatsApp ${member.name}`}
+                                >
+                                  <MessageCircle size={14} />
+                                </a>
+                              )}
+                              {member.email && (
+                                <a
+                                  href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(member.email)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
+                                  title={`Email ${member.name}`}
+                                >
+                                  <Mail size={14} />
+                                </a>
+                              )}
                               <span className="text-xs px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-700 whitespace-nowrap">
                                 {memberOpen} open · {memberDone} done
                               </span>

@@ -13,6 +13,7 @@ router.post('/setup', authController_1.setup);
 router.post('/logout', authController_1.logout);
 router.post('/logout-all', authMiddleware_1.protect, authController_1.logoutAll);
 router.get('/me', authMiddleware_1.protect, authController_1.getMe);
+router.put('/profile', authMiddleware_1.protect, authController_1.updateMyProfile);
 router.post('/change-password', authMiddleware_1.protect, authController_1.changePassword);
 router.post('/request-reset', authController_1.requestPasswordReset);
 router.post('/execute-reset', authController_1.executePasswordReset);

@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import prisma from '../prismaClient';
 import { normalizeRole } from '../utils/rbac';
+import { normalizeWhatsAppNumber } from '../utils/contactUtils';
 
 export type ReminderCategory =
   | 'overdue_task'
@@ -75,9 +76,9 @@ const renderTemplateString = (
   return template.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => variables[key] ?? '');
 };
 
-const sanitizePhone = (rawPhone: string): string => {
-  return rawPhone.replace(/[^\d]/g, '');
-};
+    const sanitizePhone = (rawPhone: string): string => {
+      return normalizeWhatsAppNumber(rawPhone) || rawPhone.replace(/[^\d]/g, '');
+    };
 
 const isManagerOrLead = (role: string): boolean => {
   const normalized = normalizeRole(role);
@@ -97,20 +98,28 @@ export const getUnifiedReminders = async (req: AuthRequest, res: Response): Prom
     const endOfToday = new Date(startOfToday);
     endOfToday.setUTCDate(endOfToday.getUTCDate() + 1);
 
+    const organizationId = req.user!.organizationId;
+
     const taskWhere = {
       isDeleted: false,
+      organizationId,
       status: { notIn: ['Approved', 'Completed'] },
       deadline: { lte: next48h },
       ...(privileged ? {} : { assignedToId: userId }),
     };
 
     const staffWhere = privileged
-      ? { isActive: true, role: { in: ['Employee', 'DevEmployee', 'MediaEmployee', 'TeamLead'] } }
-      : { id: userId, isActive: true };
+      ? {
+          isActive: true,
+          organizationId,
+          role: { in: ['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager', 'TeamLead'] },
+        }
+      : { id: userId, isActive: true, organizationId };
 
     const correctionWhere = {
       isDeleted: false,
       status: 'Needs Correction',
+      user: { organizationId },
       ...(privileged ? {} : { userId }),
     };
 
@@ -120,7 +129,7 @@ export const getUnifiedReminders = async (req: AuthRequest, res: Response): Prom
           where: taskWhere,
           include: {
             assignedTo: {
-              select: { id: true, name: true, email: true, phone: true, whatsappNumber: true },
+              select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true },
             },
             department: { select: { name: true } },
           },
@@ -129,12 +138,13 @@ export const getUnifiedReminders = async (req: AuthRequest, res: Response): Prom
         }),
         prisma.user.findMany({
           where: staffWhere,
-          select: { id: true, name: true, email: true, phone: true, whatsappNumber: true },
+          select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true },
         }),
         prisma.dailyReport.findMany({
           where: {
             isDeleted: false,
             reportDate: { gte: startOfToday, lt: endOfToday },
+            user: { organizationId },
             ...(privileged ? {} : { userId }),
           },
           select: { userId: true },
@@ -144,11 +154,11 @@ export const getUnifiedReminders = async (req: AuthRequest, res: Response): Prom
               where: {
                 isDeleted: false,
                 reviewStatus: 'Pending Review',
-                task: { isDeleted: false },
+                task: { isDeleted: false, organizationId },
               },
               include: {
                 user: {
-                  select: { id: true, name: true, email: true, phone: true, whatsappNumber: true },
+                  select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true },
                 },
                 task: { select: { id: true, title: true } },
               },
@@ -160,7 +170,7 @@ export const getUnifiedReminders = async (req: AuthRequest, res: Response): Prom
           where: correctionWhere,
           include: {
             user: {
-              select: { id: true, name: true, email: true, phone: true, whatsappNumber: true },
+              select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true },
             },
           },
           orderBy: { reportDate: 'desc' },
@@ -178,6 +188,7 @@ export const getUnifiedReminders = async (req: AuthRequest, res: Response): Prom
       targetUser: {
         id: number;
         name: string;
+        username: string | null;
         email: string | null;
         phone: string | null;
         whatsappNumber: string | null;
@@ -269,21 +280,82 @@ export const getReminderTemplates = (_req: AuthRequest, res: Response): void => 
   res.json({ templates: Object.values(REMINDER_TEMPLATES) });
 };
 
+export const getReminderContacts = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const privileged = isManagerOrLead(req.user!.role);
+    const whereClause: any = {
+      organizationId: req.user!.organizationId,
+      isActive: true,
+    };
+
+    if (privileged) {
+      whereClause.role = { notIn: ['ClientUser', 'Viewer'] };
+      whereClause.id = { not: req.user!.id };
+    } else {
+      whereClause.id = req.user!.id;
+    }
+
+    const contacts = await prisma.user.findMany({
+      where: whereClause,
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        role: true,
+        designation: true,
+        email: true,
+        phone: true,
+        whatsappNumber: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    res.json({ contacts });
+  } catch (error) {
+    console.error('Get Reminder Contacts Error:', error);
+    res.status(500).json({ message: 'Failed to load contacts' });
+  }
+};
+
 export const buildWhatsAppLink = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { phone, templateKey, variables = {}, customMessage } = req.body as {
+    const { phone, targetUserId, username, templateKey, variables = {}, customMessage } = req.body as {
       phone?: string;
+      targetUserId?: number;
+      username?: string;
       templateKey?: ReminderCategory;
       variables?: Record<string, string | undefined>;
       customMessage?: string;
     };
 
-    if (!phone || !sanitizePhone(phone)) {
+    let resolvedPhone = phone?.trim() || '';
+    if (!resolvedPhone && (targetUserId || username)) {
+      const target = await prisma.user.findFirst({
+        where: {
+          organizationId: req.user!.organizationId,
+          ...(targetUserId ? { id: Number(targetUserId) } : { username: { equals: String(username).trim(), mode: 'insensitive' } }),
+        },
+        select: { name: true, whatsappNumber: true, phone: true },
+      });
+      if (!target) {
+        res.status(404).json({ message: 'Target employee not found' });
+        return;
+      }
+      resolvedPhone = target.whatsappNumber || target.phone || '';
+      if (!resolvedPhone) {
+        res.status(400).json({
+          message: `${target.name} has not added their WhatsApp number yet. Ask them to add it in Settings.`,
+        });
+        return;
+      }
+    }
+
+    if (!resolvedPhone || !sanitizePhone(resolvedPhone)) {
       res.status(400).json({ message: 'A valid phone number is required for WhatsApp' });
       return;
     }
 
-    const digits = sanitizePhone(phone);
+    const digits = sanitizePhone(resolvedPhone);
     const template = templateKey ? REMINDER_TEMPLATES[templateKey] : undefined;
     const message =
       customMessage?.trim() ||
@@ -305,16 +377,40 @@ export const buildWhatsAppLink = async (req: AuthRequest, res: Response): Promis
 
 export const buildEmailDraft = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { to, templateKey, variables = {}, subject: customSubject, body: customBody } =
+    const { to, targetUserId, username, templateKey, variables = {}, subject: customSubject, body: customBody } =
       req.body as {
         to?: string;
+        targetUserId?: number;
+        username?: string;
         templateKey?: ReminderCategory;
         variables?: Record<string, string | undefined>;
         subject?: string;
         body?: string;
       };
 
-    if (!to || !to.includes('@')) {
+    let resolvedTo = to?.trim() || '';
+    if (!resolvedTo && (targetUserId || username)) {
+      const target = await prisma.user.findFirst({
+        where: {
+          organizationId: req.user!.organizationId,
+          ...(targetUserId ? { id: Number(targetUserId) } : { username: { equals: String(username).trim(), mode: 'insensitive' } }),
+        },
+        select: { name: true, email: true },
+      });
+      if (!target) {
+        res.status(404).json({ message: 'Target employee not found' });
+        return;
+      }
+      resolvedTo = target.email || '';
+      if (!resolvedTo) {
+        res.status(400).json({
+          message: `${target.name} has not added their email address yet. Ask them to add it in Settings.`,
+        });
+        return;
+      }
+    }
+
+    if (!resolvedTo || !resolvedTo.includes('@')) {
       res.status(400).json({ message: 'A valid recipient email address is required' });
       return;
     }
@@ -332,10 +428,10 @@ export const buildEmailDraft = async (req: AuthRequest, res: Response): Promise<
       return;
     }
 
-    const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const mailtoUrl = `mailto:${encodeURIComponent(resolvedTo)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(resolvedTo)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-    res.json({ to, subject, body, mailtoUrl, gmailComposeUrl });
+    res.json({ to: resolvedTo, subject, body, mailtoUrl, gmailComposeUrl });
   } catch (error) {
     console.error('Build Email Draft Error:', error);
     res.status(500).json({ message: 'Failed to generate email draft' });

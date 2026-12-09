@@ -89,7 +89,9 @@ export default function NotificationBell() {
     const isAdminOrManager = ['SuperAdmin', 'Manager'].includes(role);
 
     // Role-aware navigation based on entity type
-    if (notif.entityType === 'Task') {
+    if (notif.type === 'profile_contact_required') {
+      navigate('/settings');
+    } else if (notif.entityType === 'Task') {
       if (notif.entityId) {
         navigate(`/tasks/${notif.entityId}`);
       } else {

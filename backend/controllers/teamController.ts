@@ -30,10 +30,10 @@ export const getTeams = async (req: AuthRequest, res: Response) => {
       },
       include: {
         department: { select: { id: true, name: true } },
-        lead: { select: { id: true, name: true, email: true, role: true } },
+        lead: { select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true, role: true } },
         members: {
           include: {
-            user: { select: { id: true, name: true, email: true, role: true, designation: true, isActive: true } },
+            user: { select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true, role: true, designation: true, isActive: true } },
           },
         },
       },

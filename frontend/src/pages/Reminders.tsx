@@ -12,6 +12,8 @@ import {
   Copy,
   Check,
   Play,
+  Users,
+  Send,
 } from 'lucide-react';
 import api from '../services/api';
 import { formatDateTime } from '../utils/dateTime';
@@ -28,9 +30,12 @@ type ReminderSeverity = 'high' | 'medium' | 'low';
 interface TargetUser {
   id: number;
   name: string;
-  email: string;
+  username?: string | null;
+  email: string | null;
   phone: string | null;
   whatsappNumber: string | null;
+  role?: string;
+  designation?: string | null;
 }
 
 interface UnifiedReminder {
@@ -83,6 +88,7 @@ export default function Reminders() {
     low: 0,
   });
   const [templates, setTemplates] = useState<ReminderTemplate[]>([]);
+  const [contacts, setContacts] = useState<TargetUser[]>([]);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [severityFilter, setSeverityFilter] = useState('');
   const [loading, setLoading] = useState(true);
@@ -92,12 +98,14 @@ export default function Reminders() {
   const userStr = sessionStorage.getItem('user');
   const currentUser = JSON.parse(userStr || '{}') as { role?: string };
   const isSuperAdmin = currentUser.role === 'SuperAdmin';
+  const canDraftToDirectory = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'].includes(currentUser.role || '');
   const [schedulerRunning, setSchedulerRunning] = useState(false);
   const [schedulerResult, setSchedulerResult] = useState<string | null>(null);
 
   // Modal state for WhatsApp or Email draft
   const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | null>(null);
   const [selectedReminder, setSelectedReminder] = useState<UnifiedReminder | null>(null);
+  const [selectedContactId, setSelectedContactId] = useState<number | ''>('');
   const [phoneInput, setPhoneInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [messageInput, setMessageInput] = useState('');
@@ -129,16 +137,18 @@ export default function Reminders() {
       if (categoryFilter) params.category = categoryFilter;
       if (severityFilter) params.severity = severityFilter;
 
-      const [remindersRes, templatesRes] = await Promise.all([
+      const [remindersRes, templatesRes, contactsRes] = await Promise.all([
         api.get<{ reminders: UnifiedReminder[]; summary: ReminderSummary }>('/reminders', {
           params,
         }),
         api.get<{ templates: ReminderTemplate[] }>('/reminders/templates'),
+        api.get<{ contacts: TargetUser[] }>('/reminders/contacts').catch(() => ({ data: { contacts: [] } })),
       ]);
 
       setReminders(remindersRes.data.reminders);
       setSummary(remindersRes.data.summary);
       setTemplates(templatesRes.data.templates);
+      setContacts(contactsRes.data.contacts || []);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { message?: string } } };
       setError(apiErr.response?.data?.message || 'Failed to load reminders');
@@ -160,6 +170,7 @@ export default function Reminders() {
     };
 
     setSelectedReminder(reminder);
+    setSelectedContactId(reminder.targetUser?.id ?? '');
     setActiveChannel(channel);
     setModalError('');
     setCopied(false);
@@ -182,22 +193,62 @@ export default function Reminders() {
     }
   };
 
+  const openDirectDraftModal = (channel: 'whatsapp' | 'email', contact?: TargetUser) => {
+    setSelectedReminder(null);
+    setActiveChannel(channel);
+    setModalError('');
+    setCopied(false);
+
+    if (contact) {
+      setSelectedContactId(contact.id);
+      setPhoneInput(contact.whatsappNumber || contact.phone || '');
+      setEmailInput(contact.email || '');
+      setSubjectInput(`Update / Check-in — BizLeap`);
+      setMessageInput(`Hi ${contact.name}, `);
+    } else {
+      setSelectedContactId('');
+      setPhoneInput('');
+      setEmailInput('');
+      setSubjectInput(`Update / Check-in — BizLeap`);
+      setMessageInput('Hi, ');
+    }
+  };
+
+  const handleSelectRecipient = (idStr: string) => {
+    if (!idStr) {
+      setSelectedContactId('');
+      return;
+    }
+    const id = Number(idStr);
+    const contact = contacts.find((c) => c.id === id);
+    setSelectedContactId(id);
+    if (contact) {
+      setPhoneInput(contact.whatsappNumber || contact.phone || '');
+      setEmailInput(contact.email || '');
+      if (!selectedReminder && (!messageInput.trim() || messageInput.startsWith('Hi '))) {
+        setMessageInput(`Hi ${contact.name}, `);
+      }
+    }
+  };
+
   const closeModal = () => {
     setActiveChannel(null);
     setSelectedReminder(null);
+    setSelectedContactId('');
     setModalError('');
   };
 
   const handleLaunchWhatsApp = async () => {
-    if (!phoneInput.trim()) {
-      setModalError('Please enter a WhatsApp phone number (with country code).');
+    if (!phoneInput.trim() && !selectedContactId) {
+      setModalError('Please select an employee or enter a WhatsApp phone number.');
       return;
     }
     setSending(true);
     setModalError('');
     try {
       const { data } = await api.post<{ url: string }>('/reminders/whatsapp-link', {
-        phone: phoneInput,
+        phone: phoneInput.trim() || undefined,
+        targetUserId: selectedContactId || undefined,
         templateKey: selectedReminder?.category,
         customMessage: messageInput,
       });
@@ -212,8 +263,8 @@ export default function Reminders() {
   };
 
   const handleLaunchEmail = async (mode: 'gmail' | 'mailto') => {
-    if (!emailInput.trim() || !emailInput.includes('@')) {
-      setModalError('Please enter a valid recipient email address.');
+    if ((!emailInput.trim() || !emailInput.includes('@')) && !selectedContactId) {
+      setModalError('Please select an employee or enter a valid recipient email address.');
       return;
     }
     setSending(true);
@@ -223,7 +274,8 @@ export default function Reminders() {
         gmailComposeUrl: string;
         mailtoUrl: string;
       }>('/reminders/email-draft', {
-        to: emailInput,
+        to: emailInput.trim() || undefined,
+        targetUserId: selectedContactId || undefined,
         templateKey: selectedReminder?.category,
         subject: subjectInput,
         body: messageInput,
@@ -266,10 +318,19 @@ export default function Reminders() {
           </div>
         </div>
         <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+          {canDraftToDirectory && (
+            <button
+              type="button"
+              onClick={() => openDirectDraftModal('whatsapp')}
+              className="h-10 sm:h-auto justify-center inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs sm:text-sm font-medium whitespace-nowrap hover:bg-emerald-700 transition-colors"
+            >
+              <Send size={15} className="shrink-0" /> Draft Message
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void fetchReminders()}
-            className={`h-10 sm:h-auto ${isSuperAdmin ? '' : 'col-span-2 sm:col-span-1'} justify-center inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-[var(--color-bg-card)] border border-gray-200 text-xs sm:text-sm font-medium whitespace-nowrap text-[var(--color-text-main)] hover:bg-gray-50 transition-colors`}
+            className={`h-10 sm:h-auto ${canDraftToDirectory || isSuperAdmin ? '' : 'col-span-2 sm:col-span-1'} justify-center inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-[var(--color-bg-card)] border border-gray-200 text-xs sm:text-sm font-medium whitespace-nowrap text-[var(--color-text-main)] hover:bg-gray-50 transition-colors`}
           >
             <RefreshCw size={15} className="shrink-0" /> Refresh
           </button>
@@ -278,7 +339,7 @@ export default function Reminders() {
               type="button"
               onClick={() => void runSchedulerNow()}
               disabled={schedulerRunning}
-              className="h-10 sm:h-auto justify-center inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-medium whitespace-nowrap hover:bg-indigo-700 transition-colors disabled:opacity-60"
+              className="col-span-2 sm:col-span-1 h-10 sm:h-auto justify-center inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-medium whitespace-nowrap hover:bg-indigo-700 transition-colors disabled:opacity-60"
             >
               <Play size={15} className="shrink-0" /> {schedulerRunning ? 'Running…' : 'Run Jobs Now'}
             </button>
@@ -427,8 +488,132 @@ export default function Reminders() {
         )}
       </div>
 
+      {/* Live Synced Employee WhatsApp & Email Draft Table */}
+      {canDraftToDirectory && contacts.length > 0 && (
+        <div className="card overflow-hidden">
+          <div className="p-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users size={18} className="text-emerald-600 shrink-0" />
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-gray-900">
+                  Draft a Message — Synced Employee Contacts
+                </h2>
+                <p className="text-xs text-gray-500">
+                  WhatsApp numbers and working Gmail addresses fetched directly from the database.
+                </p>
+              </div>
+            </div>
+            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+              {contacts.filter((c) => Boolean(c.whatsappNumber || c.phone)).length} / {contacts.length} synced
+            </span>
+          </div>
+
+          <div className="md:hidden divide-y divide-gray-100">
+            {contacts.map((contact) => {
+              const wa = contact.whatsappNumber || contact.phone;
+              return (
+                <div key={contact.id} className="p-3.5 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 truncate">{contact.name}</p>
+                      <p className="text-xs text-gray-500 truncate">
+                        {contact.username ? `@${contact.username} · ` : ''}
+                        {contact.role}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-full font-medium shrink-0 ${
+                        wa ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {wa || 'No WhatsApp'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-600 truncate">{contact.email || 'No email added'}</p>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openDirectDraftModal('whatsapp', contact)}
+                      className="h-9 justify-center inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-medium"
+                    >
+                      <MessageCircle size={13} /> WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDirectDraftModal('email', contact)}
+                      className="h-9 justify-center inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-medium"
+                    >
+                      <Mail size={13} /> Email Draft
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase text-gray-500">
+                  <th className="px-4 py-3 font-semibold">Employee</th>
+                  <th className="px-4 py-3 font-semibold">WhatsApp Number</th>
+                  <th className="px-4 py-3 font-semibold">Working Gmail / Email</th>
+                  <th className="px-4 py-3 font-semibold text-right">Draft Message</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 text-sm">
+                {contacts.map((contact) => {
+                  const wa = contact.whatsappNumber || contact.phone;
+                  return (
+                    <tr key={contact.id} className="hover:bg-gray-50/70">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-gray-900">{contact.name}</p>
+                        <p className="text-xs text-gray-500">
+                          {contact.username ? `@${contact.username} · ` : ''}
+                          {contact.role}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        {wa ? (
+                          <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            +{wa}
+                          </span>
+                        ) : (
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                            Not added yet
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-gray-600">
+                        {contact.email || <span className="text-amber-600">Not added yet</span>}
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openDirectDraftModal('whatsapp', contact)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-medium transition-colors"
+                        >
+                          <MessageCircle size={13} /> WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDirectDraftModal('email', contact)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-medium transition-colors"
+                        >
+                          <Mail size={13} /> Email Draft
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Channel Composer Modal */}
-      {activeChannel && selectedReminder && (
+      {(activeChannel && (selectedReminder || canDraftToDirectory)) && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between">
@@ -455,6 +640,26 @@ export default function Reminders() {
             {modalError && (
               <div className="bg-red-50 border-l-4 border-red-500 p-3 text-xs text-red-700 rounded">
                 {modalError}
+              </div>
+            )}
+
+            {canDraftToDirectory && contacts.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Employee / @Username (auto-fetches WhatsApp &amp; Gmail from database)
+                </label>
+                <select
+                  value={selectedContactId}
+                  onChange={(e) => handleSelectRecipient(e.target.value)}
+                  className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
+                >
+                  <option value="">-- Select employee --</option>
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.username ? `(@${c.username})` : ''} {c.whatsappNumber || c.phone ? `· +${c.whatsappNumber || c.phone}` : '· No WhatsApp'}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
 

@@ -42,7 +42,7 @@ vi.mock('../utils/cache', () => ({
 
 process.env.JWT_SECRET = 'test_super_secret_key_for_vitest_suite_32chars';
 
-import { changePassword, login } from '../controllers/authController';
+import { changePassword, login, updateMyProfile } from '../controllers/authController';
 import { createUser } from '../controllers/userController';
 
 const makeRes = () => {
@@ -189,5 +189,87 @@ describe('Username-based login & employee creation', () => {
     expect(decoded.id).toBe(12);
     expect(decoded.tv).toBe(1);
     expect(res.cookie).toHaveBeenCalledWith('token', res.body.token, expect.any(Object));
+  });
+
+  it('requires and saves normalized WhatsApp number & email on first-time password change', async () => {
+    const oldHash = await bcrypt.hash('TempPass123', 4);
+    mocks.userFindUnique.mockResolvedValue({
+      id: 14,
+      name: 'Isha Khatre',
+      email: null,
+      phone: null,
+      password: oldHash,
+      mustChangePassword: true,
+    });
+    mocks.userFindFirst.mockResolvedValue(null);
+    mocks.userUpdate.mockImplementation(async ({ data }: any) => ({
+      id: 14,
+      name: 'Isha Khatre',
+      username: 'isha.khatre',
+      email: data.email,
+      phone: data.phone,
+      whatsappNumber: data.whatsappNumber,
+      role: 'Employee',
+      designation: 'Social Media Manager',
+      departmentId: 3,
+      organizationId: 1,
+      isActive: true,
+      mustChangePassword: false,
+      tokenVersion: 1,
+    }));
+
+    const req = {
+      user: { id: 14 },
+      body: {
+        oldPassword: 'TempPass123',
+        newPassword: 'NewSecurePassword!',
+        email: 'isha.real@gmail.com',
+        whatsappNumber: '9876543210',
+      },
+      headers: {},
+    } as any;
+    const res = makeRes();
+
+    await changePassword(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.email).toBe('isha.real@gmail.com');
+    expect(res.body.whatsappNumber).toBe('919876543210');
+    expect(res.body.phone).toBe('919876543210');
+    expect(res.body.mustChangePassword).toBe(false);
+  });
+
+  it('updates working WhatsApp number and email via updateMyProfile', async () => {
+    mocks.userFindFirst.mockResolvedValue(null);
+    mocks.userUpdate.mockImplementation(async ({ data }: any) => ({
+      id: 5,
+      name: 'Shreya Meshram',
+      username: 'shreya.meshram',
+      email: data.email,
+      phone: data.phone,
+      whatsappNumber: data.whatsappNumber,
+      role: 'TeamLead',
+      designation: 'Full Stack Developer',
+      departmentId: 2,
+      organizationId: 1,
+      isActive: true,
+      mustChangePassword: false,
+      tokenVersion: 0,
+    }));
+
+    const req = {
+      user: { id: 5 },
+      body: {
+        email: 'shreya.dev@gmail.com',
+        whatsappNumber: '+91 98220-12345',
+      },
+    } as any;
+    const res = makeRes();
+
+    await updateMyProfile(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.email).toBe('shreya.dev@gmail.com');
+    expect(res.body.whatsappNumber).toBe('919822012345');
   });
 });
