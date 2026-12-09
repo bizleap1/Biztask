@@ -400,7 +400,7 @@ export default function Employees() {
                                 WA: +{emp.whatsappNumber || emp.phone}
                               </span>
                             ) : (
-                              <span className="text-amber-600">WhatsApp not added</span>
+                              <span className="text-amber-600">Phone no. not added</span>
                             )}
                           </p>
                         </div>
@@ -737,7 +737,7 @@ export default function Employees() {
                 <div>
                   <p className="text-gray-500">WhatsApp Number</p>
                   <p className="font-semibold font-mono text-emerald-700">
-                    {selectedEmp.whatsappNumber || selectedEmp.phone ? `+${selectedEmp.whatsappNumber || selectedEmp.phone}` : 'Not added yet'}
+                    {selectedEmp.whatsappNumber || selectedEmp.phone ? `+${selectedEmp.whatsappNumber || selectedEmp.phone}` : 'Phone no. not added'}
                   </p>
                 </div>
                 <div>

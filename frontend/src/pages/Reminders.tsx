@@ -526,7 +526,7 @@ export default function Reminders() {
                         wa ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                       }`}
                     >
-                      {wa || 'No WhatsApp'}
+                      {wa || 'Phone no. not added'}
                     </span>
                   </div>
                   <p className="text-xs text-gray-600 truncate">{contact.email || 'No email added'}</p>
@@ -580,7 +580,7 @@ export default function Reminders() {
                           </span>
                         ) : (
                           <span className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
-                            Not added yet
+                            Phone no. not added
                           </span>
                         )}
                       </td>
@@ -656,7 +656,7 @@ export default function Reminders() {
                   <option value="">-- Select employee --</option>
                   {contacts.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} {c.username ? `(@${c.username})` : ''} {c.whatsappNumber || c.phone ? `· +${c.whatsappNumber || c.phone}` : '· No WhatsApp'}
+                      {c.name} {c.username ? `(@${c.username})` : ''} {c.whatsappNumber || c.phone ? `· +${c.whatsappNumber || c.phone}` : '· Phone no. not added'}
                     </option>
                   ))}
                 </select>

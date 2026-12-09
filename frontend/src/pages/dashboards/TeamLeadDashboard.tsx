@@ -375,7 +375,7 @@ export default function TeamLeadDashboard() {
                                   {member.whatsappNumber || member.phone ? (
                                     <span className="font-mono text-emerald-700 mr-2">WA: +{member.whatsappNumber || member.phone}</span>
                                   ) : (
-                                    <span className="text-amber-600 mr-2">No WhatsApp</span>
+                                    <span className="text-amber-600 mr-2">Phone no. not added</span>
                                   )}
                                   {member.email || 'No email'}
                                 </p>
