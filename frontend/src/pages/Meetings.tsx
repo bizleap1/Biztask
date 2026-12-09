@@ -160,13 +160,17 @@ export default function Meetings() {
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Meetings</h1>
-          <p className="text-gray-500 text-sm">Schedule meetings, record minutes, and convert action items to tasks.</p>
+          <p className="text-gray-500 text-sm">
+            {canManage
+              ? 'Schedule meetings, record minutes, and convert action items to tasks.'
+              : 'View your upcoming meetings, schedules, and meeting notes.'}
+          </p>
         </div>
         {canManage && (
           <button
             type="button"
             onClick={() => { setError(''); setShowCreate(true); }}
-            className="flex items-center gap-2 px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition"
+            className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition text-sm font-medium"
           >
             <Plus size={16} />
             New Meeting
@@ -181,13 +185,13 @@ export default function Meetings() {
         </div>
       )}
 
-      <div className="flex gap-2">
+      <div className="grid grid-cols-3 sm:flex gap-2 w-full sm:w-auto">
         {(['all', 'today', 'next7'] as const).map(item => (
           <button
             key={item}
             type="button"
             onClick={() => setView(item)}
-            className={`px-3 py-2 rounded-lg text-sm font-medium ${view === item ? 'bg-indigo-600 text-white' : 'bg-white border text-gray-700 hover:bg-gray-50'}`}
+            className={`h-10 sm:h-auto inline-flex items-center justify-center px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap ${view === item ? 'bg-indigo-600 text-white' : 'bg-white border text-gray-700 hover:bg-gray-50'}`}
           >
             {item === 'all' ? 'All' : item === 'today' ? 'Today' : 'Next 7 Days'}
           </button>

@@ -3,6 +3,8 @@ import { dashboardService } from '../../services/dashboardService';
 import { Users, FileText, AlertTriangle, LayoutDashboard, Target, Activity, Filter } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend } from 'recharts';
 import { Link, useNavigate } from 'react-router-dom';
+import { formatDateTime } from '../../utils/dateTime';
+import AttendanceMonitoringPanel from '../../components/AttendanceMonitoringPanel';
 
 export default function ManagerDashboard() {
   const navigate = useNavigate();
@@ -48,22 +50,24 @@ export default function ManagerDashboard() {
           <p className="text-gray-500 mt-1">Overview of your department's performance.</p>
         </div>
         
-        <div className="w-full md:w-auto flex flex-wrap gap-2 md:gap-3 items-center bg-white p-2 rounded-lg shadow-sm border border-gray-100">
-          <Filter className="text-gray-400 ml-2" size={18} />
-          <input 
-            type="date"
-            className="w-full sm:w-auto p-1.5 bg-transparent border-none outline-none text-sm text-gray-600"
-            value={filters.startDate}
-            onChange={e => setFilters({...filters, startDate: e.target.value})}
-          />
-          <span className="text-gray-400 text-sm">to</span>
-          <input 
-            type="date"
-            className="w-full sm:w-auto p-1.5 bg-transparent border-none outline-none text-sm text-gray-600"
-            value={filters.endDate}
-            onChange={e => setFilters({...filters, endDate: e.target.value})}
-          />
-          <button onClick={() => fetchData(true)} disabled={refreshing} className="w-full sm:w-auto ml-2 text-indigo-600 hover:text-indigo-800 text-sm font-medium transition-colors p-2 disabled:opacity-50 flex items-center justify-center gap-2">
+        <div className="w-full md:w-auto flex flex-wrap gap-2 md:gap-3 items-center bg-white p-2.5 sm:p-2 rounded-lg shadow-sm border border-gray-100">
+          <Filter className="text-gray-400 hidden sm:block ml-2" size={18} />
+          <div className="w-full sm:w-auto flex items-center gap-2">
+            <input 
+              type="date"
+              className="flex-1 sm:w-auto p-1.5 bg-transparent border border-gray-200 sm:border-none rounded-lg sm:rounded-none outline-none text-sm text-gray-600"
+              value={filters.startDate}
+              onChange={e => setFilters({...filters, startDate: e.target.value})}
+            />
+            <span className="text-gray-400 text-sm shrink-0">to</span>
+            <input 
+              type="date"
+              className="flex-1 sm:w-auto p-1.5 bg-transparent border border-gray-200 sm:border-none rounded-lg sm:rounded-none outline-none text-sm text-gray-600"
+              value={filters.endDate}
+              onChange={e => setFilters({...filters, endDate: e.target.value})}
+            />
+          </div>
+          <button onClick={() => fetchData(true)} disabled={refreshing} className="w-full sm:w-auto sm:ml-2 text-indigo-600 hover:text-indigo-800 text-sm font-medium transition-colors p-2 disabled:opacity-50 flex items-center justify-center gap-2 border border-indigo-100 sm:border-none rounded-lg">
             {refreshing ? <span className="animate-spin rounded-full h-3 w-3 border-b-2 border-indigo-600"></span> : null}
             {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
@@ -71,49 +75,49 @@ export default function ManagerDashboard() {
       </div>
 
       {/* Primary Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-        <div onClick={() => navigate('/tasks')} className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Team Size</p>
-              <p className="text-3xl font-bold mt-1 text-gray-900">{data.teamEmployees}</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+        <div onClick={() => navigate('/tasks')} className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium truncate">Team Size</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-gray-900">{data.teamEmployees}</p>
             </div>
-            <div className="p-2 bg-gray-50 text-[var(--color-brand-black)] rounded-lg"><Users size={20} /></div>
+            <div className="p-2 bg-gray-50 text-[var(--color-brand-black)] rounded-lg shrink-0"><Users size={18} className="sm:w-5 sm:h-5" /></div>
           </div>
-          <p className="text-xs text-green-600 mt-3 font-medium">{data.activeTeamEmployees} Active</p>
+          <p className="text-[11px] sm:text-xs text-green-600 mt-2.5 sm:mt-3 font-medium truncate">{data.activeTeamEmployees} Active</p>
         </div>
         
-        <div onClick={() => navigate('/tasks?overdue=true')} className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Total Tasks</p>
-              <p className="text-3xl font-bold mt-1 text-gray-900">{data.totalTeamTasks}</p>
+        <div onClick={() => navigate('/tasks?overdue=true')} className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium truncate">Total Tasks</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-gray-900">{data.totalTeamTasks}</p>
             </div>
-            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg"><LayoutDashboard size={20} /></div>
+            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0"><LayoutDashboard size={18} className="sm:w-5 sm:h-5" /></div>
           </div>
-          <p className="text-xs text-gray-500 mt-3 font-medium">{data.approvedTeamTasks} Approved</p>
+          <p className="text-[11px] sm:text-xs text-gray-500 mt-2.5 sm:mt-3 font-medium truncate">{data.approvedTeamTasks} Approved</p>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Overdue</p>
-              <p className="text-3xl font-bold mt-1 text-red-600">{data.overdueTeamTasks}</p>
+        <div className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium truncate">Overdue</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-red-600">{data.overdueTeamTasks}</p>
             </div>
-            <div className="p-2 bg-red-50 text-red-600 rounded-lg"><AlertTriangle size={20} /></div>
+            <div className="p-2 bg-red-50 text-red-600 rounded-lg shrink-0"><AlertTriangle size={18} className="sm:w-5 sm:h-5" /></div>
           </div>
-          <p className="text-xs text-red-500 mt-3 font-medium">Needs attention</p>
+          <p className="text-[11px] sm:text-xs text-red-500 mt-2.5 sm:mt-3 font-medium truncate">Needs attention</p>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Missing Reports (Today)</p>
-              <p className="text-3xl font-bold mt-1 text-orange-600">{data.missingTeamReportsToday}</p>
+        <div className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium truncate">Missing Reports</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-orange-600">{data.missingTeamReportsToday}</p>
             </div>
-            <div className="p-2 bg-orange-50 text-orange-600 rounded-lg"><FileText size={20} /></div>
+            <div className="p-2 bg-orange-50 text-orange-600 rounded-lg shrink-0"><FileText size={18} className="sm:w-5 sm:h-5" /></div>
           </div>
-          <p className="text-xs text-gray-500 mt-3 font-medium">{data.todayTeamReports} Submitted Today</p>
+          <p className="text-[11px] sm:text-xs text-gray-500 mt-2.5 sm:mt-3 font-medium truncate">{data.todayTeamReports} Submitted Today</p>
         </div>
       </div>
 
@@ -227,7 +231,7 @@ export default function ManagerDashboard() {
                       <p className="text-xs text-gray-500 mt-0.5">Assignee: {task.assignedTo?.name}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs font-medium text-gray-900">{new Date(task.deadline).toLocaleDateString()}</p>
+                      <p className="text-xs font-medium text-gray-900">{formatDateTime(task.deadline)}</p>
                     </div>
                   </div>
                 ))
@@ -265,6 +269,8 @@ export default function ManagerDashboard() {
           </div>
         </div>
       </div>
+
+      <AttendanceMonitoringPanel />
     </div>
   );
 }

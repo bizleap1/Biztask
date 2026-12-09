@@ -15,8 +15,11 @@ vi.mock('../prismaClient', () => {
   const mockPrisma = {
     user: {
       findUnique: vi.fn().mockImplementation(({ where }: { where: { id?: number } }) => {
-        if (where.id === 1) return Promise.resolve({ id: 1, name: 'Admin', role: 'SuperAdmin', isActive: true, tokenVersion: 0 });
-        if (where.id === 2) return Promise.resolve({ id: 2, name: 'Emp', role: 'Employee', isActive: true, tokenVersion: 0 });
+        if (where.id === 1) return Promise.resolve({ id: 1, name: 'Admin', role: 'SuperAdmin', designation: null, isActive: true, tokenVersion: 0 });
+        if (where.id === 2) return Promise.resolve({ id: 2, name: 'Emp', role: 'Employee', designation: 'Full Stack Developer', isActive: true, tokenVersion: 0 });
+        if (where.id === 3) return Promise.resolve({ id: 3, name: 'Isha', role: 'Employee', designation: 'Social Media Manager', isActive: true, tokenVersion: 0 });
+        if (where.id === 4) return Promise.resolve({ id: 4, name: 'Lead', role: 'TeamLead', designation: 'Ads Expert', isActive: true, tokenVersion: 0 });
+        if (where.id === 5) return Promise.resolve({ id: 5, name: 'GM', role: 'Admin', designation: 'General Manager', isActive: true, tokenVersion: 0 });
         return Promise.resolve(null);
       })
     },
@@ -60,6 +63,9 @@ const mockPrisma = prisma as unknown as {
 const SECRET = process.env.JWT_SECRET || 'test-secret';
 const adminToken = jwt.sign({ id: 1, role: 'SuperAdmin', tokenVersion: 0 }, SECRET);
 const empToken = jwt.sign({ id: 2, role: 'Employee', tokenVersion: 0 }, SECRET);
+const smmDesignationToken = jwt.sign({ id: 3, role: 'Employee', tokenVersion: 0 }, SECRET);
+const leadToken = jwt.sign({ id: 4, role: 'TeamLead', tokenVersion: 0 }, SECRET);
+const orgAdminToken = jwt.sign({ id: 5, role: 'Admin', tokenVersion: 0 }, SECRET);
 const originalGeminiApiKey = process.env.GEMINI_API_KEY;
 
 beforeEach(() => { vi.clearAllMocks(); });
@@ -102,20 +108,35 @@ describe('Sprint 12 — Content Calendar AI', () => {
     expect(res.body.calendar.title).toBe('Feb Calendar');
   });
 
-  // T12-03: Employee and SocialMediaManager can create calendar
-  it('T12-03: Employee can create calendar for a client', async () => {
+  // T12-03: Only Social Media Manager designation, Admins, and Team Leads can access Content Calendar
+  it('T12-03: allows Social Media Manager designation, Admin, and TeamLead while blocking regular Employee', async () => {
     mockPrisma.contentCalendar.findUnique.mockResolvedValue(null);
     mockPrisma.contentCalendar.create.mockResolvedValue({
       id: 3, title: 'Test', month: 1, year: 2027,
-      clientId: 1, client: { id: 1, name: 'Acme' }, createdBy: { id: 2, name: 'Emp' }
+      clientId: 1, client: { id: 1, name: 'Acme' }, createdBy: { id: 3, name: 'Isha' }
     });
 
-    const res = await request(app)
+    const empRes = await request(app)
       .post('/api/content-calendars')
       .set('Authorization', `Bearer ${empToken}`)
       .send({ title: 'Test', month: 1, year: 2027, clientId: 1 });
+    expect(empRes.status).toBe(403);
 
-    expect(res.status).toBe(201);
+    const smmRes = await request(app)
+      .post('/api/content-calendars')
+      .set('Authorization', `Bearer ${smmDesignationToken}`)
+      .send({ title: 'Test', month: 1, year: 2027, clientId: 1 });
+    expect(smmRes.status).toBe(201);
+
+    const leadRes = await request(app)
+      .get('/api/content-calendars')
+      .set('Authorization', `Bearer ${leadToken}`);
+    expect(leadRes.status).toBe(200);
+
+    const orgAdminRes = await request(app)
+      .get('/api/content-calendars')
+      .set('Authorization', `Bearer ${orgAdminToken}`);
+    expect(orgAdminRes.status).toBe(200);
   });
 
   // T12-04: Add item to calendar

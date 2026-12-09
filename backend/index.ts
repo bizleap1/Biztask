@@ -37,6 +37,7 @@ import { authorizeRoles } from './middleware/roleMiddleware';
 import { ALL_VALID_ROLES } from './utils/rbac';
 
 const app = express();
+app.set('trust proxy', 1);
 import prisma from './prismaClient';
 const PORT = process.env.PORT || 5000;
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Briefcase, CheckSquare, Clock3 } from 'lucide-react';
 import api from '../../services/api';
+import { formatDateTime } from '../../utils/dateTime';
 
 interface Project {
   id: number;
@@ -11,9 +12,12 @@ interface Project {
 }
 
 interface Task {
+  id: number;
+  title: string;
   projectId: number | null;
   status: string;
   deadline: string;
+  assignedTo?: { name: string } | null;
 }
 
 export default function ProjectManagerDashboard() {
@@ -60,12 +64,17 @@ export default function ProjectManagerDashboard() {
         <h1 className="text-2xl font-bold text-gray-900">Project Manager</h1>
         <p className="mt-1 text-gray-500">Progress and deadlines for projects assigned to you.</p>
       </header>
-      <section className="grid gap-4 md:grid-cols-3">
-        {metrics.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="rounded-xl border bg-white p-5 shadow-sm">
-            <Icon className="text-indigo-600" size={22} />
-            <p className="mt-3 text-sm text-gray-500">{label}</p>
-            <p className="mt-1 text-3xl font-bold text-gray-900">{value}</p>
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
+        {metrics.map(({ label, value, icon: Icon }, idx) => (
+          <div
+            key={label}
+            className={`rounded-xl border bg-white p-3.5 sm:p-5 shadow-sm ${
+              idx === 2 ? 'col-span-2 md:col-span-1' : ''
+            }`}
+          >
+            <Icon className="text-indigo-600" size={20} />
+            <p className="mt-2.5 sm:mt-3 text-xs sm:text-sm text-gray-500">{label}</p>
+            <p className="mt-1 text-2xl sm:text-3xl font-bold text-gray-900">{value}</p>
           </div>
         ))}
       </section>
@@ -85,6 +94,24 @@ export default function ProjectManagerDashboard() {
         )}
         <Link to="/tasks" className="mt-4 inline-block text-sm font-medium text-indigo-600">View project tasks</Link>
       </section>
+      {tasks.length > 0 && (
+        <section className="rounded-xl border bg-white p-5">
+          <h2 className="mb-3 font-semibold text-gray-900">Upcoming & Recent Deadlines</h2>
+          <div className="divide-y">
+            {tasks.slice(0, 6).map(task => (
+              <div key={task.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                <div>
+                  <Link to={`/tasks/${task.id}`} className="font-medium text-gray-900 hover:text-indigo-600">{task.title}</Link>
+                  <p className="text-xs text-gray-500">Assignee: {task.assignedTo?.name || 'Unassigned'} · {task.status}</p>
+                </div>
+                <span className={`text-xs font-medium ${task.status !== 'Approved' && new Date(task.deadline) < now ? 'text-red-600' : 'text-gray-600'}`}>
+                  {formatDateTime(task.deadline)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

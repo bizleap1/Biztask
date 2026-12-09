@@ -13,6 +13,7 @@ import {
   roleMatches,
   canGrantRole,
   isStaffRole,
+  canAssignTaskToRole,
 } from '../utils/rbac';
 
 const JWT_SECRET = 'test-secret-key-min-32-chars-long!!';
@@ -198,6 +199,27 @@ describe('isStaffRole()', () => {
   });
 });
 
+describe('canAssignTaskToRole()', () => {
+  it('prevents Employee and SocialMediaManager from assigning tasks to Admin, SuperAdmin, Managers, or TeamLead', () => {
+    for (const actor of ['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager']) {
+      expect(canAssignTaskToRole(actor, 'SuperAdmin')).toBe(false);
+      expect(canAssignTaskToRole(actor, 'Admin')).toBe(false);
+      expect(canAssignTaskToRole(actor, 'OperationsManager')).toBe(false);
+      expect(canAssignTaskToRole(actor, 'Manager')).toBe(false);
+      expect(canAssignTaskToRole(actor, 'ProjectManager')).toBe(false);
+      expect(canAssignTaskToRole(actor, 'TeamLead')).toBe(false);
+      expect(canAssignTaskToRole(actor, 'Employee')).toBe(true);
+      expect(canAssignTaskToRole(actor, 'SocialMediaManager')).toBe(true);
+    }
+  });
+
+  it('allows TeamLead and Managers to assign tasks to internal staff', () => {
+    expect(canAssignTaskToRole('TeamLead', 'Employee')).toBe(true);
+    expect(canAssignTaskToRole('TeamLead', 'SocialMediaManager')).toBe(true);
+    expect(canAssignTaskToRole('Manager', 'TeamLead')).toBe(true);
+  });
+});
+
 describe('GET /api/teams', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -311,6 +333,19 @@ describe('POST /api/teams/:id/members', () => {
       .send({ userId: 3, role: 'Member' });
     expect(res.status).toBe(201);
   });
+
+  it('returns 201 when TeamLead adds a member to their assigned team', async () => {
+    mockPrisma.team.findFirst.mockResolvedValueOnce({ id: 1, name: 'Dev Team' });
+    mockPrisma.user.findFirst.mockResolvedValueOnce({ id: 4, isActive: true });
+    mockPrisma.teamMembership.upsert.mockResolvedValueOnce({ id: 6, teamId: 1, userId: 4, role: 'Member' });
+    const token = makeToken({ id: 2, role: 'TeamLead', tv: 0 });
+    const app = buildApp();
+    const res = await request(app)
+      .post('/api/teams/1/members')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ userId: 4, role: 'Member' });
+    expect(res.status).toBe(201);
+  });
 });
 
 describe('DELETE /api/teams/:id/members/:userId', () => {
@@ -324,6 +359,18 @@ describe('DELETE /api/teams/:id/members/:userId', () => {
     const app = buildApp();
     const res = await request(app)
       .delete('/api/teams/1/members/3')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+  });
+
+  it('returns 200 when TeamLead removes a member from their assigned team', async () => {
+    mockPrisma.team.findFirst.mockResolvedValueOnce({ id: 1 });
+    mockPrisma.teamMembership.delete.mockResolvedValueOnce({ id: 6 });
+    mockPrisma.team.updateMany.mockResolvedValueOnce({ count: 0 });
+    const token = makeToken({ id: 2, role: 'TeamLead', tv: 0 });
+    const app = buildApp();
+    const res = await request(app)
+      .delete('/api/teams/1/members/4')
       .set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
   });

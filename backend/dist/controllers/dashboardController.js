@@ -377,10 +377,12 @@ const getEmployeeDashboard = async (req, res) => {
         const cached = (0, cache_1.getCachedDashboard)(cacheKey);
         if (cached)
             return res.json(cached);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
+        const istOffsetMs = 5.5 * 60 * 60 * 1000;
+        const now = new Date();
+        const shifted = new Date(now.getTime() + istOffsetMs);
+        const workDateIst = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
+        const today = new Date(workDateIst.getTime() - istOffsetMs);
+        const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
         const taskStatusCounts = await prismaClient_1.default.task.groupBy({
             by: ['status'],
             where: { assignedToId: userId, isDeleted: false, organizationId },
@@ -392,9 +394,22 @@ const getEmployeeDashboard = async (req, res) => {
         const mySubmittedTasks = taskStatusCounts.find((s) => s.status === 'Submitted')?._count.id || 0;
         const myApprovedTasks = taskStatusCounts.find((s) => s.status === 'Approved')?._count.id || 0;
         const myRejectedTasks = taskStatusCounts.find((s) => s.status === 'Rejected')?._count.id || 0;
-        const [myOverdueTasks, todayReport, myRecentTasks, myUpcomingDeadlines, myRejectedTasksWithFeedback, myRecentDailyReports, user] = await Promise.all([
+        const [myOverdueTasks, todayReport, todayAttendance, myRecentTasks, myUpcomingDeadlines, myRejectedTasksWithFeedback, myRecentDailyReports, user] = await Promise.all([
             prismaClient_1.default.task.count({ where: { assignedToId: userId, isDeleted: false, organizationId, deadline: { lt: new Date() }, status: { not: 'Approved' } } }),
             prismaClient_1.default.dailyReport.findFirst({ where: { userId, isDeleted: false, reportDate: { gte: today, lt: tomorrow } } }),
+            prismaClient_1.default.attendance.findFirst({
+                where: { userId, workDate: workDateIst, isDeleted: false },
+                select: {
+                    id: true,
+                    checkInAt: true,
+                    checkOutAt: true,
+                    status: true,
+                    networkStatus: true,
+                    checkInLocation: true,
+                    checkInIsp: true,
+                    selfieUrl: true,
+                }
+            }),
             prismaClient_1.default.task.findMany({ where: { assignedToId: userId, isDeleted: false, organizationId }, orderBy: { createdAt: 'desc' }, take: 5 }),
             prismaClient_1.default.task.findMany({ where: { assignedToId: userId, isDeleted: false, organizationId, deadline: { gte: new Date() }, status: { not: 'Approved' } }, orderBy: { deadline: 'asc' }, take: 5 }),
             prismaClient_1.default.taskSubmission.findMany({ where: { userId, isDeleted: false, reviewStatus: 'Rejected', task: { isDeleted: false, organizationId } }, include: { task: true }, orderBy: { reviewedAt: 'desc' }, take: 3 }),
@@ -410,7 +425,7 @@ const getEmployeeDashboard = async (req, res) => {
         }
         const responseData = {
             myTotalTasks, myPendingTasks, myInProgressTasks, mySubmittedTasks, myApprovedTasks, myRejectedTasks, myOverdueTasks,
-            todayReportStatus, latestManagerFeedback,
+            todayReportStatus, latestManagerFeedback, todayAttendance,
             myRecentTasks, myUpcomingDeadlines, myRejectedTasksWithFeedback, myRecentDailyReports,
             myTaskCompletionRate, myReportSubmissionRate
         };

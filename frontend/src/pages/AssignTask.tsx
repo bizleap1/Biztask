@@ -7,6 +7,7 @@ import { Mic, MicOff, Loader2 } from 'lucide-react';
 import { aiService } from '../services/aiService';
 import api from '../services/api';
 import { normalizeRole } from '../utils/roles';
+import { toDateTimeLocalInput, toIsoFromDateTimeInput } from '../utils/dateTime';
 
 const DEV_CATEGORIES = [
   'Website Development', 'Frontend Change', 'Backend API', 'Bug Fix',
@@ -116,6 +117,7 @@ export default function AssignTask() {
               return {
                 ...prev,
                 ...parsedData,
+                deadline: parsedData.deadline ? toDateTimeLocalInput(parsedData.deadline) : prev.deadline,
                 departmentId: deptId || prev.departmentId,
               };
             });
@@ -143,7 +145,10 @@ export default function AssignTask() {
     setLoading(true);
 
     try {
-      await taskService.createTask(formData);
+      await taskService.createTask({
+        ...formData,
+        deadline: toIsoFromDateTimeInput(formData.deadline)
+      });
       setSuccess(true);
       setFormData({
         title: '', description: '', departmentId: '', projectId: '', category: '',
@@ -170,14 +175,24 @@ export default function AssignTask() {
     : isMediaDept
     ? MEDIA_CATEGORIES
     : [...DEV_CATEGORIES, ...MEDIA_CATEGORIES.filter(c => c !== 'Other')];
-  const availableEmployees = employees.filter(
-    emp => emp.isActive && (!formData.departmentId || !emp.departmentId || emp.departmentId === Number(formData.departmentId))
-  );
-  const isProjectManager = normalizeRole(JSON.parse(sessionStorage.getItem('user') || '{}').role || '') === 'ProjectManager';
+  const currentUserRole = normalizeRole(JSON.parse(sessionStorage.getItem('user') || '{}').role || '');
+  const isEmployeeAssigner = currentUserRole === 'Employee' || currentUserRole === 'SocialMediaManager';
+  const availableEmployees = employees.filter(emp => {
+    if (!emp.isActive) return false;
+    if (formData.departmentId && emp.departmentId && emp.departmentId !== Number(formData.departmentId)) {
+      return false;
+    }
+    if (isEmployeeAssigner) {
+      const empRole = normalizeRole(emp.role || '');
+      return empRole === 'Employee' || empRole === 'SocialMediaManager';
+    }
+    return true;
+  });
+  const isProjectManager = currentUserRole === 'ProjectManager';
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Assign a Task</h1>
           <p className="text-gray-500 text-sm mt-1">Create and assign a new task to a team member.</p>
@@ -185,7 +200,7 @@ export default function AssignTask() {
         <button
           onClick={handleMicClick}
           disabled={isParsingTask}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full font-medium transition-all shadow-sm ${isRecording ? 'bg-red-50 text-red-600 border border-red-200 animate-pulse' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'}`}
+          className={`w-full sm:w-auto justify-center flex items-center gap-2 px-4 py-2 rounded-full font-medium text-sm transition-all shadow-sm ${isRecording ? 'bg-red-50 text-red-600 border border-red-200 animate-pulse' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'}`}
         >
           {isParsingTask ? (
             <><Loader2 className="w-5 h-5 animate-spin" /> Parsing...</>
@@ -329,8 +344,8 @@ export default function AssignTask() {
                 )}
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Deadline *</label>
-                <input required type="date" value={formData.deadline} onChange={e => setFormData({...formData, deadline: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Deadline (Date & Time) *</label>
+                <input required type="datetime-local" value={formData.deadline} onChange={e => setFormData({...formData, deadline: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" />
               </div>
             </div>
 

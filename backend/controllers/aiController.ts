@@ -43,6 +43,7 @@ export const parseTask = async (req: Request, res: Response) => {
     Please listen very carefully and focus on the semantic intent of the speaker. Do not try to translate word-for-word if it doesn't make sense; instead, extract the core task details accurately.
     If a field is not explicitly mentioned, leave it empty or choose a reasonable default based on context.
     For 'priority', choose from: 'Low', 'Medium', 'High'. Default to 'Medium'.
+    For 'deadline', use ISO local date-time format 'YYYY-MM-DDTHH:mm' (defaulting to '18:00' if only a date is mentioned).
     For 'proofRequired', choose true or false.
     Format your response EXACTLY as the required JSON schema. Translate all content to proper, professional English.`;
 

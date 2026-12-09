@@ -36,6 +36,7 @@ const protect = async (req, res, next) => {
                         name: true,
                         email: true,
                         role: true,
+                        designation: true,
                         departmentId: true,
                         organizationId: true,
                         isActive: true,

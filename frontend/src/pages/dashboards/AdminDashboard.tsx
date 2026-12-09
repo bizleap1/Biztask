@@ -2,12 +2,14 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardService } from '../../services/dashboardService';
 import { clearSystemData } from '../../services/api';
-import { Users, FileText, CheckCircle, AlertTriangle, Filter, LayoutDashboard, Activity, Clock } from 'lucide-react';
+import { Users, FileText, CheckCircle, AlertTriangle, Filter, LayoutDashboard, Activity } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { taskService } from '../../services/taskService';
 import { userService } from '../../services/userService';
 import { dailyReportService } from '../../services/dailyReportService';
 import { attendanceService } from '../../services/attendanceService';
+import AttendanceMonitoringPanel from '../../components/AttendanceMonitoringPanel';
+import { formatDateTime } from '../../utils/dateTime';
 import { X } from 'lucide-react';
 
 export default function AdminDashboard() {
@@ -24,6 +26,7 @@ export default function AdminDashboard() {
   const [modalTitle, setModalTitle] = useState<string>('');
   const [modalData, setModalData] = useState<any[]>([]);
   const [loadingModal, setLoadingModal] = useState(false);
+  const [previewSelfie, setPreviewSelfie] = useState<{ name: string; url: string } | null>(null);
 
   const openModal = async (type: 'employees' | 'tasks' | 'overdue' | 'missingReports', title?: string, filter?: { status?: string, department?: string, isOverdue?: boolean }) => {
     setModalType(type);
@@ -113,13 +116,6 @@ export default function AdminDashboard() {
     { name: 'Rejected', value: data.rejectedTasks, color: '#ef4444' },
   ].filter(d => d.value > 0);
 
-  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  const todaysAttendance = attendanceRecords.filter(
-    r => new Date(r.workDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === todayIst
-  );
-  const checkedOutToday = todaysAttendance.filter(r => Boolean(r.checkOutAt)).length;
-  const pendingLeaves = leaveRequests.filter(l => l.status === 'Pending');
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -128,10 +124,10 @@ export default function AdminDashboard() {
           <p className="text-gray-500 mt-1">Company-wide performance and operations overview.</p>
         </div>
         
-        <div className="w-full md:w-auto flex flex-wrap gap-2 md:gap-3 items-center bg-white p-2 rounded-lg shadow-sm border border-gray-100">
-          <Filter className="text-gray-400 ml-2" size={18} />
+        <div className="w-full md:w-auto flex flex-wrap gap-2 md:gap-3 items-center bg-white p-2.5 sm:p-2 rounded-lg shadow-sm border border-gray-100">
+          <Filter className="text-gray-400 hidden sm:block ml-2" size={18} />
           <select 
-            className="w-full sm:w-auto p-2 bg-transparent border-none outline-none text-sm font-medium text-gray-600"
+            className="w-full sm:w-auto p-2 bg-transparent border border-gray-200 sm:border-none rounded-lg sm:rounded-none outline-none text-sm font-medium text-gray-600"
             value={filters.department}
             onChange={e => setFilters({...filters, department: e.target.value})}
           >
@@ -139,137 +135,89 @@ export default function AdminDashboard() {
             <option value="Development">Development</option>
             <option value="Media">Media</option>
           </select>
-          <div className="h-6 w-px bg-gray-200"></div>
-          <input 
-            type="date"
-            className="w-full sm:w-auto p-1.5 bg-transparent border-none outline-none text-sm text-gray-600"
-            value={filters.startDate}
-            onChange={e => setFilters({...filters, startDate: e.target.value})}
-          />
-          <span className="text-gray-400 text-sm">to</span>
-          <input 
-            type="date"
-            className="w-full sm:w-auto p-1.5 bg-transparent border-none outline-none text-sm text-gray-600"
-            value={filters.endDate}
-            onChange={e => setFilters({...filters, endDate: e.target.value})}
-          />
-          <button onClick={() => fetchData(true)} disabled={refreshing} className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 flex items-center gap-2">
-            {refreshing ? <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-900"></span> : null}
-            {refreshing ? 'Refreshing...' : 'Refresh Data'}
-          </button>
-          <div className="h-6 w-px bg-gray-200"></div>
-          <button 
-            onClick={handleClearData} 
-            className="w-full sm:w-auto ml-2 bg-red-50 text-red-600 hover:bg-red-100 px-3 py-1.5 rounded text-sm font-bold transition-colors"
-          >
-            Clear All Data
-          </button>
+          <div className="hidden sm:block h-6 w-px bg-gray-200"></div>
+          <div className="w-full sm:w-auto flex items-center gap-2">
+            <input 
+              type="date"
+              className="flex-1 sm:w-auto p-1.5 bg-transparent border border-gray-200 sm:border-none rounded-lg sm:rounded-none outline-none text-sm text-gray-600"
+              value={filters.startDate}
+              onChange={e => setFilters({...filters, startDate: e.target.value})}
+            />
+            <span className="text-gray-400 text-sm shrink-0">to</span>
+            <input 
+              type="date"
+              className="flex-1 sm:w-auto p-1.5 bg-transparent border border-gray-200 sm:border-none rounded-lg sm:rounded-none outline-none text-sm text-gray-600"
+              value={filters.endDate}
+              onChange={e => setFilters({...filters, endDate: e.target.value})}
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
+            <button onClick={() => fetchData(true)} disabled={refreshing} className="h-10 sm:h-auto justify-center px-3 sm:px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 flex items-center gap-2 text-xs sm:text-sm whitespace-nowrap">
+              {refreshing ? <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-900"></span> : null}
+              {refreshing ? 'Refreshing...' : 'Refresh Data'}
+            </button>
+            <div className="hidden sm:block h-6 w-px bg-gray-200 self-center"></div>
+            <button 
+              onClick={handleClearData} 
+              className="h-10 sm:h-auto sm:ml-2 bg-red-50 text-red-600 hover:bg-red-100 px-3 py-2 sm:py-1.5 rounded-lg sm:rounded text-xs sm:text-sm font-bold transition-colors text-center whitespace-nowrap"
+            >
+              Clear All Data
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Attendance Monitoring */}
-      <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              <Clock size={20} className="text-indigo-600" /> Attendance Monitoring (Today - IST)
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">Live daily check-in, check-out, and pending leave summary across the team.</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/attendance')}
-            className="px-4 py-2 bg-black text-white rounded-lg text-xs font-medium hover:bg-gray-800 transition"
-          >
-            Open Attendance & Leave
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-4 rounded-lg bg-green-50 border border-green-100">
-            <p className="text-xs font-medium text-green-700">Checked In Today</p>
-            <p className="text-2xl font-bold text-green-900 mt-1">{todaysAttendance.length}</p>
-          </div>
-          <div className="p-4 rounded-lg bg-blue-50 border border-blue-100">
-            <p className="text-xs font-medium text-blue-700">Checked Out Today</p>
-            <p className="text-2xl font-bold text-blue-900 mt-1">{checkedOutToday}</p>
-          </div>
-          <div className="p-4 rounded-lg bg-amber-50 border border-amber-100">
-            <p className="text-xs font-medium text-amber-700">Pending Leave Requests</p>
-            <p className="text-2xl font-bold text-amber-900 mt-1">{pendingLeaves.length}</p>
-          </div>
-        </div>
-
-        {todaysAttendance.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
-                <tr>
-                  <th className="p-3 font-medium">Employee</th>
-                  <th className="p-3 font-medium">Check In</th>
-                  <th className="p-3 font-medium">Check Out</th>
-                  <th className="p-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {todaysAttendance.slice(0, 8).map((rec: any) => (
-                  <tr key={rec.id}>
-                    <td className="p-3 font-medium text-gray-900">{rec.user?.name || `User #${rec.userId}`}</td>
-                    <td className="p-3 text-gray-600">{rec.checkInAt ? new Date(rec.checkInAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
-                    <td className="p-3 text-gray-600">{rec.checkOutAt ? new Date(rec.checkOutAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">{rec.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <AttendanceMonitoringPanel
+        attendanceRecords={attendanceRecords}
+        leaveRequests={leaveRequests}
+        onPreviewSelfie={setPreviewSelfie}
+      />
 
       {/* Primary Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-        <div onClick={() => openModal('employees')} className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Total Employees</p>
-              <p className="text-3xl font-bold mt-1 text-gray-900">{data.totalEmployees}</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+        <div onClick={() => openModal('employees')} className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">Total Employees</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-gray-900">{data.totalEmployees}</p>
             </div>
-            <div className="p-2 bg-gray-50 text-[var(--color-brand-black)] rounded-lg"><Users size={20} /></div>
+            <div className="p-1.5 sm:p-2 bg-gray-50 text-[var(--color-brand-black)] rounded-lg shrink-0"><Users size={18} /></div>
           </div>
-          <p className="text-xs text-green-600 mt-3 font-medium">{data.activeEmployees} Active</p>
+          <p className="text-[11px] sm:text-xs text-green-600 mt-2 sm:mt-3 font-medium">{data.activeEmployees} Active</p>
         </div>
         
-        <div onClick={() => openModal('tasks')} className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Total Tasks</p>
-              <p className="text-3xl font-bold mt-1 text-gray-900">{data.totalTasks}</p>
+        <div onClick={() => openModal('tasks')} className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">Total Tasks</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-gray-900">{data.totalTasks}</p>
             </div>
-            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg"><LayoutDashboard size={20} /></div>
+            <div className="p-1.5 sm:p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0"><LayoutDashboard size={18} /></div>
           </div>
-          <p className="text-xs text-gray-500 mt-3 font-medium">{data.approvedTasks} Approved</p>
+          <p className="text-[11px] sm:text-xs text-gray-500 mt-2 sm:mt-3 font-medium">{data.approvedTasks} Approved</p>
         </div>
 
-        <div onClick={() => openModal('overdue')} className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Overdue Tasks</p>
-              <p className="text-3xl font-bold mt-1 text-red-600">{data.overdueTasks}</p>
+        <div onClick={() => openModal('overdue')} className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">Overdue Tasks</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-red-600">{data.overdueTasks}</p>
             </div>
-            <div className="p-2 bg-red-50 text-red-600 rounded-lg"><AlertTriangle size={20} /></div>
+            <div className="p-1.5 sm:p-2 bg-red-50 text-red-600 rounded-lg shrink-0"><AlertTriangle size={18} /></div>
           </div>
-          <p className="text-xs text-red-500 mt-3 font-medium">Needs attention</p>
+          <p className="text-[11px] sm:text-xs text-red-500 mt-2 sm:mt-3 font-medium">Needs attention</p>
         </div>
 
-        <div onClick={() => openModal('missingReports')} className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium">Missing Reports (Today)</p>
-              <p className="text-3xl font-bold mt-1 text-orange-600">{data.missingReportsToday}</p>
+        <div onClick={() => openModal('missingReports')} className="bg-white p-3.5 sm:p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">Missing Reports</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-orange-600">{data.missingReportsToday}</p>
             </div>
-            <div className="p-2 bg-orange-50 text-orange-600 rounded-lg"><FileText size={20} /></div>
+            <div className="p-1.5 sm:p-2 bg-orange-50 text-orange-600 rounded-lg shrink-0"><FileText size={18} /></div>
           </div>
-          <p className="text-xs text-gray-500 mt-3 font-medium">{data.todayReports} Submitted Today</p>
+          <p className="text-[11px] sm:text-xs text-gray-500 mt-2 sm:mt-3 font-medium">{data.todayReports} Submitted Today</p>
         </div>
       </div>
 
@@ -460,7 +408,8 @@ export default function AdminDashboard() {
                   {modalData.length === 0 ? (
                     <p className="text-gray-500 text-center py-8">No records found.</p>
                   ) : (
-                    <table className="w-full text-left text-sm">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm min-w-[480px]">
                       <thead className="bg-gray-50 text-gray-500">
                         <tr>
                           {modalType === 'employees' || modalType === 'missingReports' ? (
@@ -500,7 +449,7 @@ export default function AdminDashboard() {
                               <>
                                 <td className="p-3 font-medium text-gray-900 cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => navigate(`/tasks/${item.id}`)}>{item.title}</td>
                                 <td className="p-3 text-gray-600">{item.assignedTo?.name || 'Unassigned'}</td>
-                                <td className="p-3 text-gray-600">{new Date(item.deadline).toLocaleDateString()}</td>
+                                <td className="p-3 text-gray-600">{formatDateTime(item.deadline)}</td>
                                 <td className="p-3">
                                   <span className={`px-2 py-1 rounded text-xs font-semibold ${
                                     item.status === 'Approved' ? 'bg-green-100 text-green-700'
@@ -516,10 +465,24 @@ export default function AdminDashboard() {
                         ))}
                       </tbody>
                     </table>
+                  </div>
                   )}
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {previewSelfie && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setPreviewSelfie(null)}>
+          <div className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="p-4 border-b flex justify-between items-center">
+              <h3 className="font-bold text-gray-900 text-sm">{previewSelfie.name} — Check-In Selfie</h3>
+              <button type="button" onClick={() => setPreviewSelfie(null)} className="text-gray-400 hover:text-gray-600">
+                <X size={18} />
+              </button>
+            </div>
+            <img src={previewSelfie.url} alt={previewSelfie.name} className="w-full max-h-[70vh] object-contain bg-black" />
           </div>
         </div>
       )}

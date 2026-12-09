@@ -5,9 +5,10 @@ import { getRoleHome, normalizeRole } from '../utils/roles';
 interface AuthGuardProps {
   children: React.ReactNode;
   allowedRoles?: string[];
+  allow?: (user: { role: string; designation?: string | null }) => boolean;
 }
 
-export const AuthGuard: React.FC<AuthGuardProps> = ({ children, allowedRoles }) => {
+export const AuthGuard: React.FC<AuthGuardProps> = ({ children, allowedRoles, allow }) => {
   const userStr = sessionStorage.getItem('user');
   const location = useLocation();
 
@@ -39,6 +40,10 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, allowedRoles }) 
     if (!allowedRoles.includes(user.role) && !allowedRoles.includes(normalized)) {
       return <Navigate to={getRoleHome(user.role)} replace />;
     }
+  }
+
+  if (allow && !allow(user)) {
+    return <Navigate to={getRoleHome(user.role)} replace />;
   }
 
   return <>{children}</>;

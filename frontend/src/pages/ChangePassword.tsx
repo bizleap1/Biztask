@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldAlert, Eye, EyeOff } from 'lucide-react';
 import { authService } from '../services/authService';
+import { getRoleHome, normalizeRole } from '../utils/roles';
 
 export default function ChangePassword() {
   const [oldPassword, setOldPassword] = useState('');
@@ -30,27 +31,35 @@ export default function ChangePassword() {
     }
 
     try {
-      await authService.changePassword({ oldPassword, newPassword });
+      const data = await authService.changePassword({ oldPassword, newPassword });
       
-      // Update local storage
+      // Update session user with fresh token and cleared mustChangePassword flag
+      let targetHome = '/dashboard';
       const userStr = sessionStorage.getItem('user');
       if (userStr) {
         const user = JSON.parse(userStr);
         user.mustChangePassword = false;
+        if (data?.token) {
+          user.token = data.token;
+        }
+        if (data?.role) {
+          user.role = normalizeRole(data.role);
+        }
         sessionStorage.setItem('user', JSON.stringify(user));
+        targetHome = getRoleHome(user.role || '');
       }
 
       setSuccess('Password changed successfully! Redirecting...');
       setTimeout(() => {
-        navigate('/dashboard');
-      }, 1500);
+        navigate(targetHome, { replace: true });
+      }, 800);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to change password');
     }
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-brand-gray-light)] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-[100dvh] bg-[var(--color-brand-gray-light)] flex flex-col justify-center py-8 px-4 sm:py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
           <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center">

@@ -144,68 +144,68 @@ export default function Analytics() {
       )}
 
       {overview && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="card p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="card p-3.5 sm:p-5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider truncate">
                 Total Users
               </p>
-              <p className="text-2xl font-bold text-[var(--color-text-main)] mt-1">
+              <p className="text-xl sm:text-2xl font-bold text-[var(--color-text-main)] mt-1">
                 {overview.totalUsers}
               </p>
-              <p className="text-xs text-emerald-600 mt-1">{overview.activeUsers} active</p>
+              <p className="text-[11px] sm:text-xs text-emerald-600 mt-1 truncate">{overview.activeUsers} active</p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <Users size={20} />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <Users size={18} className="sm:w-5 sm:h-5" />
             </div>
           </div>
 
-          <div className="card p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
+          <div className="card p-3.5 sm:p-5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider truncate">
                 Total Tasks
               </p>
-              <p className="text-2xl font-bold text-[var(--color-text-main)] mt-1">
+              <p className="text-xl sm:text-2xl font-bold text-[var(--color-text-main)] mt-1">
                 {overview.totalTasks}
               </p>
-              <p className="text-xs text-amber-600 mt-1">{overview.pendingTasks} in progress / pending</p>
+              <p className="text-[11px] sm:text-xs text-amber-600 mt-1 truncate">{overview.pendingTasks} active</p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-              <CheckSquare size={20} />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <CheckSquare size={18} className="sm:w-5 sm:h-5" />
             </div>
           </div>
 
-          <div className="card p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
-                Completed Tasks
+          <div className="card p-3.5 sm:p-5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider truncate">
+                Completed
               </p>
-              <p className="text-2xl font-bold text-[var(--color-text-main)] mt-1">
+              <p className="text-xl sm:text-2xl font-bold text-[var(--color-text-main)] mt-1">
                 {overview.completedTasks}
               </p>
-              <p className="text-xs text-emerald-600 mt-1">
+              <p className="text-[11px] sm:text-xs text-emerald-600 mt-1 truncate">
                 {overview.totalTasks > 0
                   ? `${Math.round((overview.completedTasks / overview.totalTasks) * 100)}% completion rate`
                   : '0% completion rate'}
               </p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 size={20} />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <CheckCircle2 size={18} className="sm:w-5 sm:h-5" />
             </div>
           </div>
 
-          <div className="card p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
-                Recent Submissions
+          <div className="card p-3.5 sm:p-5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider truncate">
+                Submissions
               </p>
-              <p className="text-2xl font-bold text-[var(--color-text-main)] mt-1">
+              <p className="text-xl sm:text-2xl font-bold text-[var(--color-text-main)] mt-1">
                 {overview.recentSubmissions}
               </p>
-              <p className="text-xs text-[var(--color-text-muted)] mt-1">Last 7 days</p>
+              <p className="text-[11px] sm:text-xs text-[var(--color-text-muted)] mt-1 truncate">Last 7 days</p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
-              <FileCheck size={20} />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <FileCheck size={18} className="sm:w-5 sm:h-5" />
             </div>
           </div>
         </div>
@@ -310,7 +310,7 @@ export default function Analytics() {
           </h2>
           {taskMetrics && taskMetrics.byDepartment.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
+              <table className="w-full text-sm text-left min-w-[440px]">
                 <thead className="text-xs uppercase text-[var(--color-text-muted)] border-b border-gray-200">
                   <tr>
                     <th className="py-2.5 pr-4">Department</th>

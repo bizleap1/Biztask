@@ -1,32 +1,161 @@
 import { Response } from 'express';
 import prisma from '../prismaClient';
-import { normalizeRole } from '../utils/rbac';
+import { isEmployeeLevelRole, normalizeRole } from '../utils/rbac';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { invalidateDashboardCache } from '../utils/cache';
+import {
+  getSupabaseStorageStatus,
+  resolveStoredFileUrl,
+  uploadFileToSupabase,
+} from '../utils/supabaseStorage';
+import { evaluateOfficeVerification, extractClientIp, lookupIpNetworkInfo, normalizeIp, reverseGeocodeCoordinates } from '../utils/networkLocation';
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const startOfIstDay = (value = new Date()) => {
   const shifted = new Date(value.getTime() + IST_OFFSET_MS);
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
 };
-const startOfUtcDay = (value = new Date()) => new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+const getIstDateKey = (value = new Date()) => startOfIstDay(value).toISOString().slice(0, 10);
+
+interface ResolvedSelfie {
+  dbUrl: string;
+  viewUrl: string;
+  storageProvider: 'supabase' | 'external' | 'inline';
+}
+
+async function resolveSelfieUpload(
+  userId: number,
+  workDate: Date,
+  rawSelfieUrl?: unknown,
+  rawSelfieDataUrl?: unknown
+): Promise<ResolvedSelfie | null> {
+  if (typeof rawSelfieUrl === 'string' && rawSelfieUrl.trim()) {
+    const clean = rawSelfieUrl.trim();
+    const viewUrl = (await resolveStoredFileUrl(clean)) || clean;
+    return {
+      dbUrl: clean,
+      viewUrl,
+      storageProvider: clean.startsWith('supabase://') ? 'supabase' : 'external',
+    };
+  }
+  if (typeof rawSelfieDataUrl !== 'string' || !rawSelfieDataUrl.startsWith('data:image/')) {
+    return null;
+  }
+  const match = rawSelfieDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return null;
+
+  const mimeType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length > 2 * 1024 * 1024) {
+    throw new Error('Selfie image must be smaller than 2MB');
+  }
+
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const ext = mimeType.split('/')[1] || 'jpg';
+      const dateFolder = getIstDateKey(workDate);
+      const uploaded = await uploadFileToSupabase(
+        buffer,
+        `checkin-${userId}-${Date.now()}.${ext}`,
+        mimeType,
+        `attendance-selfies/${dateFolder}`
+      );
+      return {
+        dbUrl: uploaded.storageRef,
+        viewUrl: uploaded.url,
+        storageProvider: 'supabase',
+      };
+    } catch (uploadErr) {
+      console.warn('Supabase selfie upload failed, falling back to inline JPEG:', uploadErr);
+    }
+  }
+  return {
+    dbUrl: rawSelfieDataUrl,
+    viewUrl: rawSelfieDataUrl,
+    storageProvider: 'inline',
+  };
+}
 
 export const checkIn = async (req: AuthRequest, res: Response) => {
   try {
+    if (normalizeRole(req.user!.role) === 'SuperAdmin') {
+      return res.status(403).json({ message: 'SuperAdmin portal is for attendance records and approvals only.' });
+    }
     const workDate = startOfIstDay();
     const existing = await prisma.attendance.findFirst({ where: { userId: req.user!.id, workDate, isDeleted: false } });
     if (existing) return res.status(409).json({ message: 'Already checked in today', attendance: existing });
-    const record = await prisma.attendance.create({
-      data: { userId: req.user!.id, workDate, checkInAt: new Date(), status: 'Present', source: 'Manual' }
+
+    const selfie = await resolveSelfieUpload(req.user!.id, workDate, req.body?.selfieUrl, req.body?.selfieDataUrl);
+    if (!selfie) {
+      return res.status(400).json({ message: 'Live selfie is required to check in.' });
+    }
+    const latitude = typeof req.body?.latitude === 'number' && Number.isFinite(req.body.latitude) && Math.abs(req.body.latitude) <= 90
+      ? req.body.latitude
+      : null;
+    const longitude = typeof req.body?.longitude === 'number' && Number.isFinite(req.body.longitude) && Math.abs(req.body.longitude) <= 180
+      ? req.body.longitude
+      : null;
+    if (latitude === null || longitude === null) {
+      return res.status(400).json({ message: 'Live GPS location is required to check in. Please turn on device GPS and allow location access.' });
+    }
+    const accuracy = typeof req.body?.accuracy === 'number' && Number.isFinite(req.body.accuracy) ? req.body.accuracy : null;
+
+    const clientIp = extractClientIp(req);
+    const [networkInfo, gpsAddress, settingsRows] = await Promise.all([
+      lookupIpNetworkInfo(clientIp),
+      reverseGeocodeCoordinates(latitude, longitude).catch(() => null),
+      prisma.setting.findMany({
+        where: { key: { in: ['office_allowed_ips', 'office_coordinates'] } }
+      }).catch(() => [])
+    ]);
+
+    const settingsMap = new Map(settingsRows.map(s => [s.key, s.value]));
+    const networkStatus = evaluateOfficeVerification({
+      ip: clientIp,
+      latitude,
+      longitude,
+      allowedIpsRaw: settingsMap.get('office_allowed_ips'),
+      officeCoordsRaw: settingsMap.get('office_coordinates'),
     });
-    res.status(201).json(record);
-  } catch (error) {
+
+    const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 250) : null;
+
+    const record = await prisma.attendance.create({
+      data: {
+        userId: req.user!.id,
+        workDate,
+        checkInAt: new Date(),
+        status: 'Present',
+        source: 'Manual',
+        selfieUrl: selfie.dbUrl,
+        checkInIp: networkInfo.ip,
+        checkInIsp: networkInfo.isp,
+        checkInHostname: networkInfo.hostname,
+        checkInLocation: gpsAddress || networkInfo.location || `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+        checkInLatitude: latitude,
+        checkInLongitude: longitude,
+        checkInAccuracy: accuracy,
+        networkStatus,
+        userAgent,
+      }
+    });
+    invalidateDashboardCache(req.user!.organizationId);
+    res.status(201).json({
+      ...record,
+      selfieUrl: selfie.viewUrl,
+      storageProvider: selfie.storageProvider,
+    });
+  } catch (error: any) {
     console.error(error);
-    res.status(500).json({ message: 'Error recording check-in' });
+    res.status(error?.message?.includes('Selfie') ? 400 : 500).json({ message: error?.message || 'Error recording check-in' });
   }
 };
 
 export const checkOut = async (req: AuthRequest, res: Response) => {
   try {
+    if (normalizeRole(req.user!.role) === 'SuperAdmin') {
+      return res.status(403).json({ message: 'SuperAdmin portal is for attendance records and approvals only.' });
+    }
     const workDate = startOfIstDay();
     let existing = await prisma.attendance.findFirst({
       where: { userId: req.user!.id, workDate, isDeleted: false },
@@ -47,10 +176,107 @@ export const checkOut = async (req: AuthRequest, res: Response) => {
     if (!existing) return res.status(400).json({ message: 'Check-in is required before check-out' });
     if (existing.checkOutAt) return res.status(409).json({ message: 'Already checked out today', attendance: existing });
     const record = await prisma.attendance.update({ where: { id: existing.id }, data: { checkOutAt: new Date() } });
+    invalidateDashboardCache(req.user!.organizationId);
     res.json(record);
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Error recording check-out' });
+  }
+};
+
+export const getOfficeNetworkStatus = async (req: AuthRequest, res: Response) => {
+  try {
+    const clientIp = extractClientIp(req);
+    const [networkInfo, settingsRows, storageStatus] = await Promise.all([
+      lookupIpNetworkInfo(clientIp),
+      prisma.setting.findMany({
+        where: { key: { in: ['office_allowed_ips', 'office_location_label', 'office_coordinates'] } }
+      }),
+      getSupabaseStorageStatus(),
+    ]);
+    const map = new Map(settingsRows.map(s => [s.key, s.value]));
+    const allowedIps = (map.get('office_allowed_ips') || '')
+      .split(',')
+      .map(s => normalizeIp(s))
+      .filter(Boolean);
+
+    res.json({
+      allowedIps,
+      officeLabel: map.get('office_location_label') || 'Office Router',
+      officeCoordinates: map.get('office_coordinates') || '',
+      currentNetwork: networkInfo,
+      isCurrentNetworkVerified: allowedIps.includes(normalizeIp(clientIp)),
+      storageStatus,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Error loading office network settings' });
+  }
+};
+
+export const registerOfficeNetwork = async (req: AuthRequest, res: Response) => {
+  try {
+    const clientIp = extractClientIp(req);
+    const networkInfo = await lookupIpNetworkInfo(clientIp);
+    const label = typeof req.body?.label === 'string' && req.body.label.trim()
+      ? req.body.label.trim()
+      : (networkInfo.isp ? `Office Router (${networkInfo.isp})` : 'Office Router');
+    const replaceExisting = req.body?.replace === true;
+
+    const existingSetting = await prisma.setting.findUnique({ where: { key: 'office_allowed_ips' } });
+    const prevIps = replaceExisting
+      ? []
+      : (existingSetting?.value || '').split(',').map(s => normalizeIp(s)).filter(Boolean);
+    const nextIps = Array.from(new Set([...prevIps, normalizeIp(clientIp)]));
+
+    await prisma.setting.upsert({
+      where: { key: 'office_allowed_ips' },
+      update: { value: nextIps.join(','), updatedById: req.user!.id },
+      create: {
+        key: 'office_allowed_ips',
+        value: nextIps.join(','),
+        category: 'Security',
+        description: 'Comma-separated public IPs of approved office routers',
+        updatedById: req.user!.id,
+      }
+    });
+
+    await prisma.setting.upsert({
+      where: { key: 'office_location_label' },
+      update: { value: label, updatedById: req.user!.id },
+      create: {
+        key: 'office_location_label',
+        value: label,
+        category: 'Security',
+        description: 'Label for the registered office network',
+        updatedById: req.user!.id,
+      }
+    });
+
+    if (typeof req.body?.latitude === 'number' && typeof req.body?.longitude === 'number') {
+      const coordVal = `${req.body.latitude},${req.body.longitude},250`;
+      await prisma.setting.upsert({
+        where: { key: 'office_coordinates' },
+        update: { value: coordVal, updatedById: req.user!.id },
+        create: {
+          key: 'office_coordinates',
+          value: coordVal,
+          category: 'Security',
+          description: 'Office GPS lat,lng,radiusMeters',
+          updatedById: req.user!.id,
+        }
+      });
+    }
+
+    res.json({
+      message: 'Office network registered successfully',
+      allowedIps: nextIps,
+      officeLabel: label,
+      currentNetwork: networkInfo,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Error registering office network' });
   }
 };
 
@@ -60,16 +286,64 @@ export const getAttendance = async (req: AuthRequest, res: Response) => {
       isDeleted: false,
       user: { organizationId: req.user!.organizationId }
     };
-    if (['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager'].includes(req.user!.role)) {
+    if (isEmployeeLevelRole(req.user!.role)) {
       where.userId = req.user!.id;
     } else if (req.query.userId) {
       where.userId = Number(req.query.userId);
     }
-    if (req.query.startDate && req.query.endDate) {
-      where.workDate = { gte: new Date(String(req.query.startDate)), lte: new Date(String(req.query.endDate)) };
+
+    const parseDateBoundary = (raw: string, endOfDay: boolean) => {
+      const trimmed = raw.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        return new Date(`${trimmed}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
+      }
+      return new Date(trimmed);
+    };
+
+    if (req.query.date) {
+      const d = String(req.query.date);
+      where.workDate = { gte: parseDateBoundary(d, false), lte: parseDateBoundary(d, true) };
+    } else if (req.query.startDate || req.query.endDate) {
+      where.workDate = {};
+      if (req.query.startDate) where.workDate.gte = parseDateBoundary(String(req.query.startDate), false);
+      if (req.query.endDate) where.workDate.lte = parseDateBoundary(String(req.query.endDate), true);
     }
-    const records = await prisma.attendance.findMany({ where, include: { user: { select: { id: true, name: true } } }, orderBy: { workDate: 'desc' } });
-    res.json(records);
+
+    const records = await prisma.attendance.findMany({
+      where,
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            role: true,
+            designation: true,
+            department: { select: { name: true } }
+          }
+        }
+      },
+      orderBy: [{ workDate: 'desc' }, { checkInAt: 'desc' }, { createdAt: 'desc' }]
+    });
+
+    const hydrated = await Promise.all(
+      records.map(async rec => {
+        const storageProvider = !rec.selfieUrl
+          ? null
+          : rec.selfieUrl.startsWith('data:')
+          ? 'inline'
+          : rec.selfieUrl.startsWith('supabase://') || rec.selfieUrl.includes('/storage/v1/object/')
+          ? 'supabase'
+          : 'external';
+        const resolvedSelfieUrl = rec.selfieUrl ? await resolveStoredFileUrl(rec.selfieUrl) : null;
+        return {
+          ...rec,
+          selfieUrl: resolvedSelfieUrl,
+          storageProvider,
+        };
+      })
+    );
+
+    res.json(hydrated);
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Error loading attendance' });
@@ -86,7 +360,7 @@ export const importAttendance = async (req: AuthRequest, res: Response) => {
         skipped++;
         continue;
       }
-      const workDate = startOfUtcDay(new Date(row.workDate));
+      const workDate = startOfIstDay(new Date(row.workDate));
       const user = await prisma.user.findFirst({
         where: {
           id: Number(row.userId),
@@ -125,6 +399,9 @@ export const importAttendance = async (req: AuthRequest, res: Response) => {
 
 export const requestLeave = async (req: AuthRequest, res: Response) => {
   try {
+    if (normalizeRole(req.user!.role) === 'SuperAdmin') {
+      return res.status(403).json({ message: 'SuperAdmin portal is for attendance records and approvals only.' });
+    }
     if (!req.body.startDate || !req.body.endDate) return res.status(400).json({ message: 'Start and end dates are required' });
     const startDate = new Date(req.body.startDate);
     const endDate = new Date(req.body.endDate);
@@ -143,14 +420,17 @@ export const requestLeave = async (req: AuthRequest, res: Response) => {
 
 export const getLeaveRequests = async (req: AuthRequest, res: Response) => {
   try {
-    const privileged = ['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'].includes(
+    const privileged = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'].includes(
       normalizeRole(req.user!.role)
     );
     const requests = await prisma.leaveRequest.findMany({
       where: privileged
         ? { user: { organizationId: req.user!.organizationId } }
         : { userId: req.user!.id },
-      include: { user: { select: { id: true, name: true } }, approver: { select: { id: true, name: true } } },
+      include: {
+        user: { select: { id: true, name: true, role: true, designation: true } },
+        approver: { select: { id: true, name: true } }
+      },
       orderBy: { createdAt: 'desc' }
     });
     res.json(requests);

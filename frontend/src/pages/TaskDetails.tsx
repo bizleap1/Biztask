@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play, Send, CheckCircle, AlertCircle, FileText, Check } from 'lucide-react';
 import { taskService } from '../services/taskService';
+import { formatDateTime, toDateTimeLocalInput, toIsoFromDateTimeInput } from '../utils/dateTime';
 
 export default function TaskDetails() {
   const { id } = useParams();
@@ -39,7 +40,7 @@ export default function TaskDetails() {
         category: data.category,
         assignedToId: data.assignedToId || '',
         priority: data.priority,
-        deadline: new Date(data.deadline).toISOString().split('T')[0],
+        deadline: toDateTimeLocalInput(data.deadline),
         proofRequired: data.proofRequired,
         proofType: data.proofType || ''
       });
@@ -112,7 +113,10 @@ export default function TaskDetails() {
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await taskService.updateTask(task.id, editData);
+      await taskService.updateTask(task.id, {
+        ...editData,
+        deadline: toIsoFromDateTimeInput(editData.deadline)
+      });
       setShowEditModal(false);
       fetchTask();
     } catch (error: any) {
@@ -310,7 +314,7 @@ export default function TaskDetails() {
               </div>
               <div>
                 <p className="text-xs text-gray-500 uppercase font-semibold">Deadline</p>
-                <p className="text-sm font-medium text-gray-900 mt-1">{new Date(task.deadline).toLocaleDateString()}</p>
+                <p className="text-sm font-medium text-gray-900 mt-1">{formatDateTime(task.deadline)}</p>
               </div>
               <div>
                 <p className="text-xs text-gray-500 uppercase font-semibold">Created At</p>
@@ -500,7 +504,7 @@ export default function TaskDetails() {
                   <textarea required value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} className="w-full px-3 py-2 border rounded-md h-24" />
                 </div>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Assign To</label>
                     <select value={editData.assignedToId} onChange={e => setEditData({...editData, assignedToId: e.target.value})} className="w-full px-3 py-2 border rounded-md">
@@ -511,12 +515,12 @@ export default function TaskDetails() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Deadline *</label>
-                    <input required type="date" value={editData.deadline} onChange={e => setEditData({...editData, deadline: e.target.value})} className="w-full px-3 py-2 border rounded-md" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Deadline (Date & Time) *</label>
+                    <input required type="datetime-local" value={editData.deadline} onChange={e => setEditData({...editData, deadline: e.target.value})} className="w-full px-3 py-2 border rounded-md" />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
                     <select value={editData.priority} onChange={e => setEditData({...editData, priority: e.target.value})} className="w-full px-3 py-2 border rounded-md">

@@ -25,7 +25,9 @@ vi.mock('../controllers/attendanceController', () => ({
   importAttendance: (_req: any, res: any) => res.json({ imported: 1, skipped: 0 }),
   requestLeave: (_req: any, res: any) => res.status(201).json({ id: 1, status: 'Pending' }),
   getLeaveRequests: (_req: any, res: any) => res.json([]),
-  decideLeave: (req: any, res: any) => res.json({ id: 1, status: req.body.status })
+  decideLeave: (req: any, res: any) => res.json({ id: 1, status: req.body.status }),
+  getOfficeNetworkStatus: (_req: any, res: any) => res.json({ allowedIps: [] }),
+  registerOfficeNetwork: (_req: any, res: any) => res.json({ allowedIps: ['1.2.3.4'] })
 }));
 
 import financeRoutes from '../routes/financeRoutes';
@@ -65,5 +67,13 @@ describe('Sprints 10-11 authorization', () => {
   it('allows Manager to import attendance', async () => {
     const res = await request(buildApp()).post('/api/attendance/import').set('x-test-role', 'Manager').send({ records: [] });
     expect(res.status).toBe(200);
+  });
+
+  it('allows SuperAdmin to manage office network settings and rejects Employee', async () => {
+    const adminRes = await request(buildApp()).post('/api/attendance/office-network').set('x-test-role', 'SuperAdmin').send({});
+    expect(adminRes.status).toBe(200);
+
+    const empRes = await request(buildApp()).post('/api/attendance/office-network').set('x-test-role', 'Employee').send({});
+    expect(empRes.status).toBe(403);
   });
 });

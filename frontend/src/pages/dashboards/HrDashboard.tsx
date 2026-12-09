@@ -30,63 +30,63 @@ export default function HrDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">HR & Operations Overview</h1>
-          <p className="text-gray-500 mt-1">Read-only view of organization statistics.</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">HR & Operations Overview</h1>
+          <p className="text-gray-500 text-sm sm:text-base mt-1">Read-only view of organization statistics.</p>
         </div>
-        <button onClick={fetchData} disabled={refreshing} className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 flex items-center gap-2">
+        <button onClick={fetchData} disabled={refreshing} className="w-full sm:w-auto justify-center px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 flex items-center gap-2 bg-white text-sm">
           {refreshing ? <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-900"></span> : null}
           {refreshing ? 'Refreshing...' : 'Refresh Data'}
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
-          <div className="flex justify-between items-start mb-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2 mb-2">
             <div>
-              <p className="text-gray-500 text-sm font-medium">Total Employees</p>
-              <p className="text-3xl font-bold mt-1">{data.totalEmployees}</p>
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">Total Employees</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1">{data.totalEmployees}</p>
             </div>
-            <div className="p-3 bg-gray-50 text-[var(--color-brand-black)] rounded-lg"><Users size={20} /></div>
+            <div className="p-2 sm:p-3 bg-gray-50 text-[var(--color-brand-black)] rounded-lg shrink-0"><Users size={18} /></div>
           </div>
-          <div className="text-sm mt-4 flex justify-between">
-            <span className="text-green-600 flex items-center gap-1"><UserCheck size={14}/> {data.activeEmployees} Active</span>
-            <span className="text-gray-400 flex items-center gap-1"><UserMinus size={14}/> {data.inactiveEmployees} Inactive</span>
+          <div className="text-[11px] sm:text-sm mt-2 sm:mt-4 flex flex-wrap justify-between gap-1">
+            <span className="text-green-600 flex items-center gap-1"><UserCheck size={13}/> {data.activeEmployees} Active</span>
+            <span className="text-gray-400 flex items-center gap-1"><UserMinus size={13}/> {data.inactiveEmployees} Inactive</span>
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
-          <div className="flex justify-between items-start mb-2">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2 mb-2">
             <div>
-              <p className="text-gray-500 text-sm font-medium">Task Completion</p>
-              <p className="text-3xl font-bold mt-1">{data.taskCompletionOverview}%</p>
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">Task Completion</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1">{data.taskCompletionOverview}%</p>
             </div>
-            <div className="p-3 bg-green-50 text-green-600 rounded-lg"><CheckCircle size={20} /></div>
+            <div className="p-2 sm:p-3 bg-green-50 text-green-600 rounded-lg shrink-0"><CheckCircle size={18} /></div>
           </div>
-          <p className="text-sm text-gray-500 mt-4">Company-wide approved tasks vs total</p>
+          <p className="text-[11px] sm:text-sm text-gray-500 mt-2 sm:mt-4">Approved vs total tasks</p>
         </div>
 
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
-          <div className="flex justify-between items-start mb-2">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2 mb-2">
             <div>
-              <p className="text-gray-500 text-sm font-medium">Daily Report Compliance</p>
-              <p className="text-3xl font-bold mt-1">{data.dailyReportCompliance}%</p>
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">Report Compliance</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1">{data.dailyReportCompliance}%</p>
             </div>
-            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg"><FileText size={20} /></div>
+            <div className="p-2 sm:p-3 bg-indigo-50 text-indigo-600 rounded-lg shrink-0"><FileText size={18} /></div>
           </div>
-          <p className="text-sm text-gray-500 mt-4">Submission rate for today</p>
+          <p className="text-[11px] sm:text-sm text-gray-500 mt-2 sm:mt-4">Submission rate today</p>
         </div>
 
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
-          <div className="flex justify-between items-start mb-2">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
+          <div className="flex justify-between items-start gap-2 mb-2">
             <div>
-              <p className="text-gray-500 text-sm font-medium">System Health</p>
-              <p className="text-3xl font-bold mt-1 text-green-500">Good</p>
+              <p className="text-gray-500 text-xs sm:text-sm font-medium">System Health</p>
+              <p className="text-2xl sm:text-3xl font-bold mt-1 text-green-500">Good</p>
             </div>
-            <div className="p-3 bg-teal-50 text-teal-600 rounded-lg"><Activity size={20} /></div>
+            <div className="p-2 sm:p-3 bg-teal-50 text-teal-600 rounded-lg shrink-0"><Activity size={18} /></div>
           </div>
-          <p className="text-sm text-gray-500 mt-4">All services operational</p>
+          <p className="text-[11px] sm:text-sm text-gray-500 mt-2 sm:mt-4">All services operational</p>
         </div>
       </div>
 
@@ -116,12 +116,12 @@ export default function HrDashboard() {
             {data.recentReports?.length > 0 ? (
               <div className="space-y-3">
                 {data.recentReports.map((report: any) => (
-                  <div key={report.id} className="p-3 border border-gray-100 rounded-lg flex justify-between items-center">
+                  <div key={report.id} className="p-3 border border-gray-100 rounded-lg flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
                     <div>
                       <p className="font-medium text-gray-900">{report.user.name}</p>
                       <p className="text-xs text-gray-500">{report.department.name}</p>
                     </div>
-                    <div className="text-right">
+                    <div className="sm:text-right">
                       <span className="inline-block px-2 py-1 badge-neutral rounded text-xs font-medium mb-1">
                         {report.status}
                       </span>

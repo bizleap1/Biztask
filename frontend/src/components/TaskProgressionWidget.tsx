@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { taskService } from '../services/taskService';
 import { CheckCircle, Clock, FileText, AlertTriangle, Activity, Trash2 } from 'lucide-react';
+import { formatDateTime } from '../utils/dateTime';
 
 export default function TaskProgressionWidget() {
   const [tasks, setTasks] = useState<any[]>([]);
@@ -71,6 +72,9 @@ export default function TaskProgressionWidget() {
                 <div className="min-w-0 flex-1">
                   <h3 className="font-medium text-sm text-gray-900 truncate">{task.title}</h3>
                   <p className="text-xs text-gray-500 truncate">To: {task.assignedTo?.name || 'Unassigned'}</p>
+                  {task.deadline && (
+                    <p className="text-[11px] text-gray-400 mt-0.5">Due: {formatDateTime(task.deadline)}</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded flex items-center gap-1 whitespace-nowrap ${task.status === 'Approved' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>

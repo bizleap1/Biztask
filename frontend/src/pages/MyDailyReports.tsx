@@ -165,14 +165,14 @@ export default function MyDailyReports() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">My Daily Reports</h1>
-          <p className="text-gray-500 mt-1">Submit and track your daily work progress.</p>
+          <p className="text-gray-500 text-sm sm:text-base mt-1">Submit and track your daily work progress.</p>
         </div>
         <button 
           onClick={openSubmitModal}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2"
+          className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-medium text-sm transition-colors flex items-center gap-2"
         >
           <Plus size={20} /> Submit Today's Report
         </button>
@@ -180,7 +180,7 @@ export default function MyDailyReports() {
 
       {/* Bulk Actions */}
       {(selectedIds.length > 0 || reports.length > 0) && (
-        <div className="flex justify-end gap-3 mb-4">
+        <div className="flex flex-wrap justify-end gap-2 sm:gap-3 mb-4">
           {selectedIds.length > 0 && (
             <button
               onClick={handleDeleteSelected}
@@ -201,79 +201,132 @@ export default function MyDailyReports() {
       )}
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-50/50 border-b border-gray-100 text-gray-500 text-sm">
-                <th className="p-4 font-medium w-12">
-                  <input type="checkbox" checked={selectedIds.length === reports.length && reports.length > 0} onChange={handleSelectAll} className="rounded border-gray-300" />
-                </th>
-                <th className="p-4 font-medium">Report Date</th>
-                <th className="p-4 font-medium">Work Completed Summary</th>
-                <th className="p-4 font-medium">Status</th>
-                <th className="p-4 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {reports.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-8 text-center text-gray-500">
-                    No reports submitted yet.
-                  </td>
-                </tr>
-              ) : (
-                reports.map(report => (
-                  <tr key={report.id} className="hover:bg-gray-50/50 transition-colors">
-                    <td className="p-4">
-                      <input type="checkbox" checked={selectedIds.includes(report.id)} onChange={() => handleSelectRow(report.id)} className="rounded border-gray-300" />
-                    </td>
-                    <td className="p-4 text-gray-900 font-medium">
-                      {new Date(report.reportDate).toLocaleDateString()}
-                    </td>
-                    <td className="p-4 text-gray-600 truncate max-w-xs">
-                      {report.workCompleted}
-                    </td>
-                    <td className="p-4">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(report.status)}`}>
-                        {report.status}
+        {reports.length === 0 ? (
+          <div className="p-8 text-center text-gray-500 text-sm">
+            No reports submitted yet.
+          </div>
+        ) : (
+          <>
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-gray-100">
+              {reports.map(report => (
+                <div key={report.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <label className="flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(report.id)}
+                        onChange={() => handleSelectRow(report.id)}
+                        className="rounded border-gray-300"
+                      />
+                      <span className="font-semibold text-gray-900 text-sm">
+                        {new Date(report.reportDate).toLocaleDateString()}
                       </span>
-                      {report.status === 'Needs Correction' && (
-                        <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
-                          <AlertCircle size={12} /> Feedback required
-                        </p>
-                      )}
-                    </td>
-                    <td className="p-4 flex gap-2">
-                      <button 
-                        onClick={() => openViewModal(report)}
-                        className="text-gray-400 hover:text-indigo-600 transition-colors p-1"
-                        title="View Details"
+                    </label>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${getStatusColor(report.status)}`}>
+                      {report.status}
+                    </span>
+                  </div>
+                  <p className="text-sm text-gray-600 line-clamp-2">{report.workCompleted}</p>
+                  {report.status === 'Needs Correction' && (
+                    <p className="text-xs text-red-600 flex items-center gap-1">
+                      <AlertCircle size={12} /> Feedback required
+                    </p>
+                  )}
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      onClick={() => openViewModal(report)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg"
+                    >
+                      <Eye size={14} /> View
+                    </button>
+                    {(report.status === 'Submitted' || report.status === 'Needs Correction') && (
+                      <button
+                        onClick={() => openEditModal(report)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg"
                       >
-                        <Eye size={18} />
+                        <Edit size={14} /> Edit
                       </button>
-                      {(report.status === 'Submitted' || report.status === 'Needs Correction') && (
-                        <button 
-                          onClick={() => openEditModal(report)}
-                          className="text-gray-400 hover:text-[var(--color-brand-black)] transition-colors p-1"
-                          title="Edit/Correct Report"
-                        >
-                          <Edit size={18} />
-                        </button>
-                      )}
-                      <button 
-                        onClick={() => handleDeleteSingle(report.id)}
-                        className="text-gray-400 hover:text-red-600 transition-colors p-1"
-                        title="Delete Report"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    </td>
+                    )}
+                    <button
+                      onClick={() => handleDeleteSingle(report.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
+                    >
+                      <Trash2 size={14} /> Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-gray-50/50 border-b border-gray-100 text-gray-500 text-sm">
+                    <th className="p-4 font-medium w-12">
+                      <input type="checkbox" checked={selectedIds.length === reports.length && reports.length > 0} onChange={handleSelectAll} className="rounded border-gray-300" />
+                    </th>
+                    <th className="p-4 font-medium">Report Date</th>
+                    <th className="p-4 font-medium">Work Completed Summary</th>
+                    <th className="p-4 font-medium">Status</th>
+                    <th className="p-4 font-medium">Actions</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {reports.map(report => (
+                    <tr key={report.id} className="hover:bg-gray-50/50 transition-colors">
+                      <td className="p-4">
+                        <input type="checkbox" checked={selectedIds.includes(report.id)} onChange={() => handleSelectRow(report.id)} className="rounded border-gray-300" />
+                      </td>
+                      <td className="p-4 text-gray-900 font-medium">
+                        {new Date(report.reportDate).toLocaleDateString()}
+                      </td>
+                      <td className="p-4 text-gray-600 truncate max-w-xs">
+                        {report.workCompleted}
+                      </td>
+                      <td className="p-4">
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(report.status)}`}>
+                          {report.status}
+                        </span>
+                        {report.status === 'Needs Correction' && (
+                          <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
+                            <AlertCircle size={12} /> Feedback required
+                          </p>
+                        )}
+                      </td>
+                      <td className="p-4 flex gap-2">
+                        <button 
+                          onClick={() => openViewModal(report)}
+                          className="text-gray-400 hover:text-indigo-600 transition-colors p-1"
+                          title="View Details"
+                        >
+                          <Eye size={18} />
+                        </button>
+                        {(report.status === 'Submitted' || report.status === 'Needs Correction') && (
+                          <button 
+                            onClick={() => openEditModal(report)}
+                            className="text-gray-400 hover:text-[var(--color-brand-black)] transition-colors p-1"
+                            title="Edit/Correct Report"
+                          >
+                            <Edit size={18} />
+                          </button>
+                        )}
+                        <button 
+                          onClick={() => handleDeleteSingle(report.id)}
+                          className="text-gray-400 hover:text-red-600 transition-colors p-1"
+                          title="Delete Report"
+                        >
+                          <Trash2 size={18} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Submit / Edit Modal */}
@@ -477,7 +530,7 @@ export default function MyDailyReports() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2">Pending Work</h3>
                   <div className="bg-gray-50 p-4 rounded-lg text-gray-800 whitespace-pre-wrap h-full">

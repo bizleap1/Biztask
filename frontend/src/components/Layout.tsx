@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Outlet, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, CheckSquare, FileText, Settings, LogOut, Users, Activity, Menu, X, Calendar, Briefcase, BarChart3, BellRing, TrendingUp, WalletCards, Clock } from 'lucide-react';
 import Logo from './Logo';
-import { normalizeRole } from '../utils/roles';
+import { hasContentCalendarAccess, normalizeRole } from '../utils/roles';
 
 const NotificationBell = lazy(() => import('./NotificationBell'));
 
@@ -31,7 +31,7 @@ export default function Layout() {
   };
 
   return (
-    <div className="flex h-screen bg-[var(--color-brand-gray-light)] text-[var(--color-brand-black)] overflow-hidden">
+    <div className="flex h-[100dvh] bg-[var(--color-brand-gray-light)] text-[var(--color-brand-black)] overflow-hidden">
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div 
@@ -81,7 +81,7 @@ export default function Layout() {
               </Link>
             </>
           )}
-          {(['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'MediaEmployee', 'Employee'].includes(role)) && (
+          {hasContentCalendarAccess(role, user.designation) && (
             <Link to="/content-calendar" className={getLinkClass('/content-calendar')} onClick={() => setSidebarOpen(false)}>
               <Calendar size={18} /> Content Calendar
             </Link>
@@ -109,13 +109,15 @@ export default function Layout() {
               <Link to="/employees" className={getLinkClass('/employees')} onClick={() => setSidebarOpen(false)}>
                 <Users size={18} /> Employees
               </Link>
-              <Link to="/teams" className={getLinkClass('/teams')} onClick={() => setSidebarOpen(false)}>
-                <Users size={18} /> Teams
-              </Link>
               <Link to="/analytics" className={getLinkClass('/analytics')} onClick={() => setSidebarOpen(false)}>
                 <BarChart3 size={18} /> Analytics
               </Link>
             </>
+          )}
+          {(['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'].includes(role)) && (
+            <Link to="/teams" className={getLinkClass('/teams')} onClick={() => setSidebarOpen(false)}>
+              <Users size={18} /> Teams
+            </Link>
           )}
           {(['SuperAdmin', 'Admin', 'OperationsManager', 'Viewer'].includes(role)) && (
             <Link to="/activity-logs" className={getLinkClass('/activity-logs')} onClick={() => setSidebarOpen(false)}>
@@ -187,17 +189,17 @@ export default function Layout() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col overflow-hidden w-full bg-[var(--color-bg-main)]">
-        <header className="h-16 bg-[var(--color-bg-card)] flex items-center px-4 md:px-8 justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <button className="md:hidden text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]" onClick={() => setSidebarOpen(true)}>
-              <Menu size={24} />
+      <main className="flex-1 flex flex-col overflow-hidden w-full min-w-0 bg-[var(--color-bg-main)]">
+        <header className="h-14 sm:h-16 bg-[var(--color-bg-card)] flex items-center px-3.5 sm:px-4 md:px-8 justify-between gap-2 shrink-0 border-b border-gray-100 md:border-b-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button className="md:hidden p-1.5 -ml-1.5 rounded-lg text-[var(--color-text-muted)] hover:bg-gray-100 hover:text-[var(--color-text-main)] shrink-0" onClick={() => setSidebarOpen(true)} aria-label="Open menu">
+              <Menu size={22} />
             </button>
-            <h2 className="text-lg font-bold text-[var(--color-text-main)] truncate">
+            <h2 className="text-base sm:text-lg font-bold text-[var(--color-text-main)] truncate">
               {role === 'ClientUser' ? 'Client Portal' : `${role.replace(/([a-z])([A-Z])/g, '$1 $2')} Portal`}
             </h2>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
               {role !== 'ClientUser' && (
                 <Suspense fallback={<span className="inline-block h-9 w-9" />}>
                   <NotificationBell />
@@ -205,7 +207,7 @@ export default function Layout() {
               )}
           </div>
         </header>
-        <div className="flex-1 overflow-y-auto p-4 md:p-8">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8">
           <Outlet />
         </div>
       </main>

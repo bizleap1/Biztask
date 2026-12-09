@@ -360,26 +360,28 @@ export default function ContentCalendar() {
             Monthly client content planning, AI post generation, review gate, and task execution.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
           <button
             onClick={() => setShowNewCalendarModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium transition shadow-sm cursor-pointer"
+            className={`h-10 sm:h-auto col-span-2 sm:col-span-1 justify-center flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs sm:text-sm font-medium whitespace-nowrap transition shadow-sm cursor-pointer`}
           >
-            <Plus className="w-4 h-4" /> New Calendar
+            <Plus className="w-4 h-4 shrink-0" /> New Calendar
           </button>
           {selectedCalendar && (
             <>
               <button
                 onClick={() => setShowAiModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-medium transition shadow-sm cursor-pointer"
+                className="h-10 sm:h-auto justify-center flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-xs sm:text-sm font-medium whitespace-nowrap transition shadow-sm cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" /> Generate with AI
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span className="sm:hidden">AI Generate</span>
+                <span className="hidden sm:inline">Generate with AI</span>
               </button>
               <button
                 onClick={() => setShowAddItemModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium transition shadow-sm cursor-pointer"
+                className="h-10 sm:h-auto justify-center flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-xs sm:text-sm font-medium whitespace-nowrap transition shadow-sm cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> Add Post
+                <Plus className="w-4 h-4 shrink-0" /> Add Post
               </button>
             </>
           )}
@@ -410,19 +412,20 @@ export default function ContentCalendar() {
         </div>
 
         {selectedCalendar && (
-          <div className="flex items-center gap-2 self-end md:self-auto">
-            <div className="bg-gray-100 p-1 rounded-lg flex text-xs font-medium">
+          <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="bg-gray-100 p-1 rounded-lg grid grid-cols-2 sm:flex w-full sm:w-auto text-xs font-medium">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`px-3 py-1 rounded-md transition cursor-pointer ${viewMode === 'grid' ? 'bg-white shadow-xs text-gray-900 font-semibold' : 'text-gray-500'}`}
+                className={`h-9 sm:h-auto px-3 py-1 rounded-md transition whitespace-nowrap cursor-pointer ${viewMode === 'grid' ? 'bg-white shadow-xs text-gray-900 font-semibold' : 'text-gray-500'}`}
               >
                 Workflow Grid
               </button>
               <button
                 onClick={() => setViewMode('preview')}
-                className={`px-3 py-1 rounded-md transition cursor-pointer ${viewMode === 'preview' ? 'bg-white shadow-xs text-gray-900 font-semibold' : 'text-gray-500'}`}
+                className={`h-9 sm:h-auto px-3 py-1 rounded-md transition whitespace-nowrap cursor-pointer ${viewMode === 'preview' ? 'bg-white shadow-xs text-gray-900 font-semibold' : 'text-gray-500'}`}
               >
-                Branded Presentation
+                <span className="sm:hidden">Presentation</span>
+                <span className="hidden sm:inline">Branded Presentation</span>
               </button>
             </div>
           </div>
@@ -450,8 +453,8 @@ export default function ContentCalendar() {
           {/* Calendar Header Card */}
           <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold text-gray-900">{selectedCalendar.title}</h2>
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <h2 className="text-lg sm:text-xl font-bold text-gray-900">{selectedCalendar.title}</h2>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                   {MONTH_NAMES[selectedCalendar.month - 1]} {selectedCalendar.year}
                 </span>
@@ -626,8 +629,8 @@ export default function ContentCalendar() {
           {/* VIEW MODE 2: BRANDED PRESENTATION (PDF/PNG EXPORT) */}
           {viewMode === 'preview' && (
             <div className="space-y-4">
-              <div className="bg-white p-4 rounded-xl border border-gray-200 flex justify-between items-center">
-                <div className="flex items-center gap-4">
+              <div className="bg-white p-4 rounded-xl border border-gray-200 flex flex-wrap justify-between items-center gap-4">
+                <div className="flex flex-wrap items-center gap-4">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1">Upload Brand Logo</label>
                     <input
@@ -635,7 +638,7 @@ export default function ContentCalendar() {
                       ref={fileInputRef}
                       onChange={handleLogoUpload}
                       accept="image/*"
-                      className="text-xs text-gray-500"
+                      className="text-xs text-gray-500 max-w-[220px]"
                     />
                   </div>
                   <div>
@@ -648,18 +651,18 @@ export default function ContentCalendar() {
                     />
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <button
                     onClick={downloadImage}
                     disabled={isExporting}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-xs font-medium cursor-pointer shadow-xs disabled:opacity-50"
+                    className="flex-1 sm:flex-initial justify-center flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-xs font-medium cursor-pointer shadow-xs disabled:opacity-50"
                   >
                     <ImageIcon className="w-4 h-4" /> Export PNG
                   </button>
                   <button
                     onClick={downloadPDF}
                     disabled={isExporting}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-medium cursor-pointer shadow-xs disabled:opacity-50"
+                    className="flex-1 sm:flex-initial justify-center flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-medium cursor-pointer shadow-xs disabled:opacity-50"
                   >
                     <Download className="w-4 h-4" /> Export PDF
                   </button>
@@ -670,29 +673,29 @@ export default function ContentCalendar() {
               <div
                 ref={previewRef}
                 style={{ backgroundColor: '#ffffff', minHeight: '600px' }}
-                className="p-8 rounded-2xl border border-gray-200 shadow-md"
+                className="p-4 sm:p-8 rounded-2xl border border-gray-200 shadow-md"
               >
                 {/* Header Banner */}
                 <div
                   style={{ borderBottom: `4px solid ${themeColor}` }}
-                  className="pb-6 mb-8 flex justify-between items-end"
+                  className="pb-6 mb-8 flex flex-col sm:flex-row sm:justify-between sm:items-end gap-3"
                 >
                   <div>
                     {logoUrl ? (
                       <img src={logoUrl} alt="Logo" className="h-12 object-contain mb-2" />
                     ) : (
-                      <h3 style={{ color: themeColor }} className="text-2xl font-black uppercase tracking-wider mb-1">
+                      <h3 style={{ color: themeColor }} className="text-xl sm:text-2xl font-black uppercase tracking-wider mb-1">
                         {selectedCalendar.client?.name || 'Client Brand'}
                       </h3>
                     )}
-                    <h2 className="text-3xl font-extrabold text-gray-900">
+                    <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900">
                       {selectedCalendar.title}
                     </h2>
                     <p className="text-sm font-semibold text-gray-500">
                       {MONTH_NAMES[selectedCalendar.month - 1]} {selectedCalendar.year} • Content & Social Media Strategy
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="sm:text-right">
                     <span
                       style={{ backgroundColor: `${themeColor}15`, color: themeColor }}
                       className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider"
@@ -778,7 +781,7 @@ export default function ContentCalendar() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Month</label>
                   <select
@@ -920,10 +923,10 @@ export default function ContentCalendar() {
       {/* MODAL: MANUAL ADD POST */}
       {showAddItemModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-gray-900 mb-4">Add Content Item</h3>
             <form onSubmit={handleAddItem} className="space-y-3">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Date</label>
                   <input

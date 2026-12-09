@@ -14,6 +14,7 @@ import {
   Play,
 } from 'lucide-react';
 import api from '../services/api';
+import { formatDateTime } from '../utils/dateTime';
 
 type ReminderCategory =
   | 'overdue_task'
@@ -155,7 +156,7 @@ export default function Reminders() {
     const vars: Record<string, string> = {
       name: reminder.targetUser?.name ?? 'Team Member',
       taskTitle: reminder.title,
-      dueDate: reminder.dueAt ? new Date(reminder.dueAt).toLocaleDateString() : 'soon',
+      dueDate: reminder.dueAt ? formatDateTime(reminder.dueAt) : 'soon',
     };
 
     setSelectedReminder(reminder);
@@ -264,23 +265,25 @@ export default function Reminders() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void fetchReminders()}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-bg-card)] border border-gray-200 text-sm font-medium text-[var(--color-text-main)] hover:bg-gray-50 transition-colors self-start sm:self-auto"
-        >
-          <RefreshCw size={16} /> Refresh
-        </button>
-        {isSuperAdmin && (
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
-            onClick={() => void runSchedulerNow()}
-            disabled={schedulerRunning}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors self-start sm:self-auto disabled:opacity-60"
+            onClick={() => void fetchReminders()}
+            className={`h-10 sm:h-auto ${isSuperAdmin ? '' : 'col-span-2 sm:col-span-1'} justify-center inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-[var(--color-bg-card)] border border-gray-200 text-xs sm:text-sm font-medium whitespace-nowrap text-[var(--color-text-main)] hover:bg-gray-50 transition-colors`}
           >
-            <Play size={16} /> {schedulerRunning ? 'Running…' : 'Run Jobs Now'}
+            <RefreshCw size={15} className="shrink-0" /> Refresh
           </button>
-        )}
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => void runSchedulerNow()}
+              disabled={schedulerRunning}
+              className="h-10 sm:h-auto justify-center inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-medium whitespace-nowrap hover:bg-indigo-700 transition-colors disabled:opacity-60"
+            >
+              <Play size={15} className="shrink-0" /> {schedulerRunning ? 'Running…' : 'Run Jobs Now'}
+            </button>
+          )}
+        </div>
       </div>
       {schedulerResult && (
         <div className={`text-xs px-3 py-1.5 rounded-lg ${schedulerResult.startsWith('✓') ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
@@ -289,35 +292,35 @@ export default function Reminders() {
       )}
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="card p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="card p-3.5 sm:p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase truncate">
               Total Reminders
             </p>
-            <p className="text-2xl font-bold text-[var(--color-text-main)] mt-1">
+            <p className="text-xl sm:text-2xl font-bold text-[var(--color-text-main)] mt-1">
               {summary.total}
             </p>
           </div>
-          <BellRing size={20} className="text-indigo-600" />
+          <BellRing size={18} className="text-indigo-600 shrink-0 sm:w-5 sm:h-5" />
         </div>
-        <div className="card p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase">
+        <div className="card p-3.5 sm:p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase truncate">
               High Priority
             </p>
-            <p className="text-2xl font-bold text-red-600 mt-1">{summary.high}</p>
+            <p className="text-xl sm:text-2xl font-bold text-red-600 mt-1">{summary.high}</p>
           </div>
-          <AlertTriangle size={20} className="text-red-500" />
+          <AlertTriangle size={18} className="text-red-500 shrink-0 sm:w-5 sm:h-5" />
         </div>
-        <div className="card p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase">
+        <div className="col-span-2 sm:col-span-1 card p-3.5 sm:p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase truncate">
               Medium Priority
             </p>
-            <p className="text-2xl font-bold text-amber-600 mt-1">{summary.medium}</p>
+            <p className="text-xl sm:text-2xl font-bold text-amber-600 mt-1">{summary.medium}</p>
           </div>
-          <Clock size={20} className="text-amber-500" />
+          <Clock size={18} className="text-amber-500 shrink-0 sm:w-5 sm:h-5" />
         </div>
       </div>
 
@@ -326,7 +329,7 @@ export default function Reminders() {
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full sm:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value="">All Categories</option>
           <option value="overdue_task">Overdue Tasks</option>
@@ -339,7 +342,7 @@ export default function Reminders() {
         <select
           value={severityFilter}
           onChange={(e) => setSeverityFilter(e.target.value)}
-          className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full sm:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value="">All Severities</option>
           <option value="high">High</option>
@@ -386,7 +389,7 @@ export default function Reminders() {
                     </span>
                     {item.dueAt && (
                       <span className="text-xs text-gray-400">
-                        Due: {new Date(item.dueAt).toLocaleString()}
+                        Due: {formatDateTime(item.dueAt)}
                       </span>
                     )}
                   </div>

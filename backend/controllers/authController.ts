@@ -11,8 +11,11 @@ import { invalidateAuthUserCache, setCachedAuthUser } from '../utils/cache';
 import prisma from '../prismaClient';
 
 const loginSchema = z.object({
-  email: z.string().email('Valid email is required'),
+  username: z.string().trim().min(1).optional(),
+  email: z.string().trim().min(1).optional(),
   password: z.string().min(1, 'Password is required'),
+}).refine(data => Boolean(data.username || data.email), {
+  message: 'Username is required',
 });
 
 const changePasswordSchema = z.object({
@@ -21,13 +24,19 @@ const changePasswordSchema = z.object({
 });
 
 const emailSchema = z.object({
-  email: z.string().email('Valid email is required'),
+  email: z.string().trim().min(1).optional(),
+  username: z.string().trim().min(1).optional(),
+}).refine(data => Boolean(data.email || data.username), {
+  message: 'Valid email or username is required',
 });
 
 const executeResetSchema = z.object({
-  email: z.string().email('Valid email is required'),
+  email: z.string().trim().min(1).optional(),
+  username: z.string().trim().min(1).optional(),
   resetCode: z.string().min(4, 'Reset code is required'),
   newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+}).refine(data => Boolean(data.email || data.username), {
+  message: 'Valid email or username is required',
 });
 
 const googleAuthSchema = z.object({
@@ -49,13 +58,20 @@ export const login = async (req: Request, res: Response) => {
     if (!parsed.success) {
       return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
     }
-    const { email, password } = parsed.data;
+    const identifier = (parsed.data.username || parsed.data.email || '').trim();
+    const { password } = parsed.data;
 
-    const user = await prisma.user.findUnique({
-      where: { email },
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: { equals: identifier, mode: 'insensitive' } },
+          { email: { equals: identifier, mode: 'insensitive' } },
+        ],
+      },
       select: {
         id: true,
         name: true,
+        username: true,
         email: true,
         password: true,
         role: true,
@@ -78,6 +94,7 @@ export const login = async (req: Request, res: Response) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        designation: user.designation,
         departmentId: user.departmentId,
         organizationId: user.organizationId,
         isActive: user.isActive,
@@ -106,6 +123,7 @@ export const login = async (req: Request, res: Response) => {
       res.json({
         id: user.id,
         name: user.name,
+        username: user.username,
         email: user.email,
         role: user.role,
         departmentId: user.departmentId,
@@ -115,7 +133,7 @@ export const login = async (req: Request, res: Response) => {
         token: token,
       });
     } else {
-      res.status(401).json({ message: 'Invalid email or password' });
+      res.status(401).json({ message: 'Invalid username or password' });
     }
   } catch (error: any) {
     console.error('[AUTH_LOGIN_ERROR]', {
@@ -209,11 +227,36 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     
-    await prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: userId },
-      data: { password: hashedPassword, mustChangePassword: false, tokenVersion: { increment: 1 } }
+      data: { password: hashedPassword, mustChangePassword: false, tokenVersion: { increment: 1 } },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        email: true,
+        role: true,
+        designation: true,
+        departmentId: true,
+        organizationId: true,
+        isActive: true,
+        mustChangePassword: true,
+        tokenVersion: true,
+      },
     });
     invalidateAuthUserCache(userId);
+    setCachedAuthUser(updatedUser.id, {
+      id: updatedUser.id,
+      name: updatedUser.name,
+      email: updatedUser.email,
+      role: updatedUser.role,
+      designation: updatedUser.designation,
+      departmentId: updatedUser.departmentId,
+      organizationId: updatedUser.organizationId,
+      isActive: updatedUser.isActive,
+      mustChangePassword: updatedUser.mustChangePassword,
+      tokenVersion: updatedUser.tokenVersion ?? 0,
+    });
     
     await createActivityLog({
       userId,
@@ -224,7 +267,21 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
       req
     });
 
-    res.json({ message: 'Password changed successfully' });
+    const token = generateToken(updatedUser.id, updatedUser.tokenVersion ?? 0);
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.cookie('token', token, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? 'none' : 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+
+    res.json({
+      message: 'Password changed successfully',
+      token,
+      mustChangePassword: false,
+      role: updatedUser.role,
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error' });
@@ -237,11 +294,13 @@ export const requestPasswordReset = async (req: Request, res: Response) => {
     if (!parsed.success) {
       return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid email' });
     }
-    const { email } = parsed.data;
-    const user = await prisma.user.findUnique({ where: { email } });
+    const identifier = (parsed.data.email || parsed.data.username || '').trim();
+    const user = identifier.includes('@')
+      ? await prisma.user.findUnique({ where: { email: identifier } })
+      : await prisma.user.findFirst({ where: { username: { equals: identifier, mode: 'insensitive' } } });
 
     if (!user) {
-      return res.json({ message: 'If an account with that email exists, a password reset request has been sent to the administrator.' });
+      return res.json({ message: 'If an account with that username or email exists, a password reset request has been sent to the administrator.' });
     }
 
     if (user.canResetPassword) {
@@ -249,7 +308,7 @@ export const requestPasswordReset = async (req: Request, res: Response) => {
     }
 
     await prisma.user.update({
-      where: { email },
+      where: { id: user.id },
       data: { resetPasswordRequested: true }
     });
 
@@ -281,8 +340,11 @@ export const executePasswordReset = async (req: Request, res: Response) => {
     if (!parsed.success) {
       return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
     }
-    const { email, resetCode, newPassword } = parsed.data;
-    const user = await prisma.user.findUnique({ where: { email } });
+    const { resetCode, newPassword } = parsed.data;
+    const identifier = (parsed.data.email || parsed.data.username || '').trim();
+    const user = identifier.includes('@')
+      ? await prisma.user.findUnique({ where: { email: identifier } })
+      : await prisma.user.findFirst({ where: { username: { equals: identifier, mode: 'insensitive' } } });
     
     if (!user || !user.canResetPassword || !user.resetTokenHash || !user.resetTokenExpiresAt) {
       return res.status(403).json({ message: 'Invalid or unapproved password reset request.' });
@@ -301,7 +363,7 @@ export const executePasswordReset = async (req: Request, res: Response) => {
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     await prisma.user.update({
-      where: { email },
+      where: { id: user.id },
       data: { 
         password: hashedPassword, 
         canResetPassword: false, 
@@ -391,6 +453,7 @@ export const googleAuth = async (req: Request, res: Response) => {
     res.json({
       id: user.id,
       name: user.name,
+      username: user.username,
       email: user.email,
       role: user.role,
       departmentId: user.departmentId,
@@ -412,6 +475,7 @@ export const getMe = async (req: AuthRequest, res: Response) => {
       select: {
         id: true,
         name: true,
+        username: true,
         email: true,
         role: true,
         departmentId: true,

@@ -238,13 +238,13 @@ export default function Clients() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-text-main)]">Clients & Projects</h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">Manage client accounts, points of contact, and active projects</p>
         </div>
         {isAdminOrManager && (
-          <button onClick={openCreateClient} className="btn-primary flex items-center gap-2 py-2 px-4">
+          <button onClick={openCreateClient} className="btn-primary w-full sm:w-auto justify-center shrink-0 flex items-center gap-2 py-2.5 px-5">
             <Plus size={16} /> Add Client
           </button>
         )}
@@ -261,7 +261,7 @@ export default function Clients() {
           {clients.map(client => (
             <div key={client.id} className="card overflow-hidden">
               <div
-                className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50 transition-colors"
+                className="flex flex-wrap items-center justify-between gap-2 p-4 cursor-pointer hover:bg-gray-50 transition-colors"
                 onClick={() => setExpandedClientId(expandedClientId === client.id ? null : client.id)}
               >
                 <div className="flex items-center gap-3">
@@ -462,7 +462,7 @@ export default function Clients() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Company Name</label>
                 <input type="text" value={clientForm.companyName} onChange={e => setClientForm({ ...clientForm, companyName: e.target.value })} className="w-full p-2 border rounded-lg" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
                   <input type="email" value={clientForm.email} onChange={e => setClientForm({ ...clientForm, email: e.target.value })} className="w-full p-2 border rounded-lg" />
@@ -472,7 +472,7 @@ export default function Clients() {
                   <input type="text" value={clientForm.phone} onChange={e => setClientForm({ ...clientForm, phone: e.target.value })} className="w-full p-2 border rounded-lg" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Industry</label>
                   <input type="text" value={clientForm.industry} onChange={e => setClientForm({ ...clientForm, industry: e.target.value })} className="w-full p-2 border rounded-lg" />
@@ -505,7 +505,7 @@ export default function Clients() {
       {/* Add Contact Modal */}
       {contactClientId !== null && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 relative">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 relative">
             <button onClick={() => setContactClientId(null)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600">&times;</button>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Add Client Contact</h2>
             <form onSubmit={handleAddContact} className="space-y-3">
@@ -538,7 +538,7 @@ export default function Clients() {
       {/* Add Project Modal */}
       {projectClientId !== null && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 relative">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 relative">
             <button onClick={() => setProjectClientId(null)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600">&times;</button>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Add Project</h2>
             <form onSubmit={handleCreateProject} className="space-y-3">
@@ -550,7 +550,7 @@ export default function Clients() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                 <textarea rows={2} value={projectForm.description} onChange={e => setProjectForm({ ...projectForm, description: e.target.value })} className="w-full p-2 border rounded-lg" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
                   <select value={projectForm.departmentId} onChange={e => setProjectForm({ ...projectForm, departmentId: e.target.value })} className="w-full p-2 border rounded-lg">

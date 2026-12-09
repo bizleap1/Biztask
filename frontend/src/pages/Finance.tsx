@@ -113,7 +113,7 @@ export default function Finance() {
         <button
           type="button"
           onClick={() => { setError(''); setShowCreate(true); }}
-          className="inline-flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition"
+          className="w-full sm:w-auto justify-center inline-flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition"
         >
           <Plus size={16} /> New Invoice
         </button>
@@ -126,8 +126,14 @@ export default function Finance() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        {invoices.length === 0 ? (
+          <div className="p-8 text-center text-gray-500 text-sm">
+            No invoices yet. Click &quot;New Invoice&quot; to create one.
+          </div>
+        ) : (
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[680px]">
           <thead className="bg-gray-50 text-gray-600">
             <tr>
               <th className="p-3 text-left">Invoice #</th>
@@ -140,12 +146,7 @@ export default function Finance() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {invoices.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-8 text-center text-gray-500">No invoices yet. Click "New Invoice" to create one.</td>
-              </tr>
-            ) : (
-              invoices.map(invoice => (
+            {invoices.map(invoice => (
                 <tr key={invoice.id} className="hover:bg-gray-50/50">
                   <td className="p-3 font-medium text-gray-900">{invoice.invoiceNumber}</td>
                   <td className="p-3">{invoice.client?.companyName || invoice.client?.name}</td>
@@ -203,10 +204,11 @@ export default function Finance() {
                     </div>
                   </td>
                 </tr>
-              ))
-            )}
+              ))}
           </tbody>
         </table>
+        </div>
+        )}
       </div>
 
       {previewInvoice && (
@@ -387,18 +389,18 @@ export default function Finance() {
                   </button>
                 </div>
                 {form.items.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-gray-50 p-2 rounded-lg border">
+                  <div key={idx} className="grid grid-cols-3 sm:grid-cols-12 gap-2 items-center bg-gray-50 p-2 rounded-lg border">
                     <input
                       required
                       placeholder="Service / deliverable description"
-                      className="col-span-5 border p-2 rounded text-xs bg-white"
+                      className="col-span-3 sm:col-span-5 border p-2 rounded text-xs bg-white"
                       value={item.description}
                       onChange={e => updateItemRow(idx, { description: e.target.value })}
                     />
                     <input
                       type="number"
                       min="1"
-                      className="col-span-2 border p-2 rounded text-xs bg-white"
+                      className="col-span-1 sm:col-span-2 border p-2 rounded text-xs bg-white"
                       placeholder="Qty"
                       value={item.quantity}
                       onChange={e => updateItemRow(idx, { quantity: Number(e.target.value) })}
@@ -406,7 +408,7 @@ export default function Finance() {
                     <input
                       type="number"
                       min="0"
-                      className="col-span-2 border p-2 rounded text-xs bg-white"
+                      className="col-span-1 sm:col-span-2 border p-2 rounded text-xs bg-white"
                       placeholder="Rate"
                       value={item.unitPrice}
                       onChange={e => updateItemRow(idx, { unitPrice: Number(e.target.value) })}
@@ -415,7 +417,7 @@ export default function Finance() {
                       type="number"
                       min="0"
                       max="100"
-                      className="col-span-2 border p-2 rounded text-xs bg-white"
+                      className="col-span-1 sm:col-span-2 border p-2 rounded text-xs bg-white"
                       placeholder="GST %"
                       value={item.taxRate}
                       onChange={e => updateItemRow(idx, { taxRate: Number(e.target.value) })}

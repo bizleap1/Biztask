@@ -1,6 +1,6 @@
-import { Router } from 'express';
-import { protect } from '../middleware/authMiddleware';
-import { authorizeRoles } from '../middleware/roleMiddleware';
+import { NextFunction, Response, Router } from 'express';
+import { AuthRequest, protect } from '../middleware/authMiddleware';
+import { hasContentCalendarAccess } from '../utils/rbac';
 import {
   getCalendars,
   getCalendarById,
@@ -19,32 +19,41 @@ import {
 
 const router = Router();
 
-const managerUp = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager'];
-const allStaff = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'Employee'];
+const authorizeContentCalendar = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.user) {
+    return res.status(401).json({ message: 'Not authorized' });
+  }
+  if (!hasContentCalendarAccess(req.user.role, req.user.designation)) {
+    return res.status(403).json({
+      message: 'Content Calendar is restricted to Admins, Team Leads, and Social Media Manager designation'
+    });
+  }
+  next();
+};
 
 // Calendar CRUD
-router.get('/', protect, authorizeRoles(...allStaff), getCalendars);
-router.get('/:id', protect, authorizeRoles(...allStaff), getCalendarById);
-router.post('/', protect, authorizeRoles(...allStaff), createCalendar);
-router.put('/:id', protect, authorizeRoles(...managerUp), updateCalendar);
-router.delete('/:id', protect, authorizeRoles(...managerUp), deleteCalendar);
+router.get('/', protect, authorizeContentCalendar, getCalendars);
+router.get('/:id', protect, authorizeContentCalendar, getCalendarById);
+router.post('/', protect, authorizeContentCalendar, createCalendar);
+router.put('/:id', protect, authorizeContentCalendar, updateCalendar);
+router.delete('/:id', protect, authorizeContentCalendar, deleteCalendar);
 
 // Items
-router.post('/:id/items', protect, authorizeRoles(...allStaff), addItem);
-router.put('/:calId/items/:itemId', protect, authorizeRoles(...allStaff), updateItem);
-router.delete('/:calId/items/:itemId', protect, authorizeRoles(...managerUp), deleteItem);
+router.post('/:id/items', protect, authorizeContentCalendar, addItem);
+router.put('/:calId/items/:itemId', protect, authorizeContentCalendar, updateItem);
+router.delete('/:calId/items/:itemId', protect, authorizeContentCalendar, deleteItem);
 
 // Review gate
-router.patch('/:calId/items/:itemId/approve', protect, authorizeRoles(...managerUp), approveItem);
-router.patch('/:calId/items/:itemId/reject', protect, authorizeRoles(...managerUp), rejectItem);
+router.patch('/:calId/items/:itemId/approve', protect, authorizeContentCalendar, approveItem);
+router.patch('/:calId/items/:itemId/reject', protect, authorizeContentCalendar, rejectItem);
 
 // Convert to task
-router.post('/:calId/items/:itemId/convert-to-task', protect, authorizeRoles(...managerUp), convertToTask);
+router.post('/:calId/items/:itemId/convert-to-task', protect, authorizeContentCalendar, convertToTask);
 
 // AI generate
-router.post('/:id/generate', protect, authorizeRoles(...managerUp), generateItems);
+router.post('/:id/generate', protect, authorizeContentCalendar, generateItems);
 
 // Export
-router.get('/:id/export', protect, authorizeRoles(...allStaff), exportCalendar);
+router.get('/:id/export', protect, authorizeContentCalendar, exportCalendar);
 
 export default router;

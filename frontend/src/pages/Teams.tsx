@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Users, Plus, Trash2, UserPlus, ChevronDown, ChevronUp } from 'lucide-react';
 import api from '../services/api';
+import { normalizeRole } from '../utils/roles';
 
 interface TeamMember {
   user: {
@@ -36,7 +37,9 @@ interface Employee {
 export default function Teams() {
   const userStr = sessionStorage.getItem('user');
   const user = JSON.parse(userStr || '{}');
-  const isAdminOrManager = user.role === 'SuperAdmin' || user.role === 'Manager';
+  const role = normalizeRole(user.role || '');
+  const isAdminOrManager = ['SuperAdmin', 'Admin', 'OperationsManager'].includes(role);
+  const canManageMembers = isAdminOrManager || role === 'TeamLead';
 
   const [teams, setTeams] = useState<Team[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -63,7 +66,7 @@ export default function Teams() {
       const [teamsRes, deptsRes, usersRes] = await Promise.all([
         api.get('/teams'),
         api.get('/users/departments'),
-        api.get('/users'),
+        api.get('/users/assignable'),
       ]);
       setTeams(teamsRes.data);
       setDepartments(deptsRes.data);
@@ -137,7 +140,7 @@ export default function Teams() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-text-main)]">Teams</h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">Manage team rosters and members</p>
@@ -145,7 +148,7 @@ export default function Teams() {
         {isAdminOrManager && (
           <button
             onClick={() => { setShowCreateModal(true); setCreateError(''); }}
-            className="btn-primary flex items-center gap-2 py-2 px-4"
+            className="btn-primary w-full sm:w-auto justify-center shrink-0 flex items-center gap-2 py-2.5 px-5"
           >
             <Plus size={16} /> Create Team
           </button>
@@ -167,7 +170,7 @@ export default function Teams() {
             <div key={team.id} className="card overflow-hidden">
               {/* Team Header Row */}
               <div
-                className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50 transition-colors"
+                className="flex flex-wrap items-center justify-between gap-2 p-4 cursor-pointer hover:bg-gray-50 transition-colors"
                 onClick={() => setExpandedTeam(expandedTeam === team.id ? null : team.id)}
               >
                 <div className="flex items-center gap-3">
@@ -183,7 +186,7 @@ export default function Teams() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {isAdminOrManager && (
+                  {canManageMembers && (
                     <button
                       onClick={e => {
                         e.stopPropagation();
@@ -219,7 +222,7 @@ export default function Teams() {
                               <p className="text-xs text-[var(--color-text-muted)]">{member.role} {member.designation ? `· ${member.designation}` : ''}</p>
                             </div>
                           </div>
-                          {isAdminOrManager && (
+                          {canManageMembers && (
                             <button
                               onClick={() => handleRemoveMember(team.id, member.id)}
                               className="p-1.5 rounded-lg text-red-400 hover:bg-red-50 hover:text-red-600 transition-colors"
@@ -242,7 +245,7 @@ export default function Teams() {
       {/* Create Team Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 relative">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 relative">
             <button
               onClick={() => setShowCreateModal(false)}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
@@ -298,7 +301,7 @@ export default function Teams() {
       {/* Add Member Modal */}
       {addMemberTeamId !== null && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 relative">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 relative">
             <button
               onClick={() => setAddMemberTeamId(null)}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"

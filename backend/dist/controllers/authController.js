@@ -14,20 +14,29 @@ const activityLogUtils_1 = require("../utils/activityLogUtils");
 const cache_1 = require("../utils/cache");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 const loginSchema = zod_1.z.object({
-    email: zod_1.z.string().email('Valid email is required'),
+    username: zod_1.z.string().trim().min(1).optional(),
+    email: zod_1.z.string().trim().min(1).optional(),
     password: zod_1.z.string().min(1, 'Password is required'),
+}).refine(data => Boolean(data.username || data.email), {
+    message: 'Username is required',
 });
 const changePasswordSchema = zod_1.z.object({
     oldPassword: zod_1.z.string().min(1, 'Old password is required'),
     newPassword: zod_1.z.string().min(6, 'New password must be at least 6 characters'),
 });
 const emailSchema = zod_1.z.object({
-    email: zod_1.z.string().email('Valid email is required'),
+    email: zod_1.z.string().trim().min(1).optional(),
+    username: zod_1.z.string().trim().min(1).optional(),
+}).refine(data => Boolean(data.email || data.username), {
+    message: 'Valid email or username is required',
 });
 const executeResetSchema = zod_1.z.object({
-    email: zod_1.z.string().email('Valid email is required'),
+    email: zod_1.z.string().trim().min(1).optional(),
+    username: zod_1.z.string().trim().min(1).optional(),
     resetCode: zod_1.z.string().min(4, 'Reset code is required'),
     newPassword: zod_1.z.string().min(6, 'New password must be at least 6 characters'),
+}).refine(data => Boolean(data.email || data.username), {
+    message: 'Valid email or username is required',
 });
 const googleAuthSchema = zod_1.z.object({
     idToken: zod_1.z.string().min(10, 'Google ID token is required'),
@@ -44,12 +53,19 @@ const login = async (req, res) => {
         if (!parsed.success) {
             return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
         }
-        const { email, password } = parsed.data;
-        const user = await prismaClient_1.default.user.findUnique({
-            where: { email },
+        const identifier = (parsed.data.username || parsed.data.email || '').trim();
+        const { password } = parsed.data;
+        const user = await prismaClient_1.default.user.findFirst({
+            where: {
+                OR: [
+                    { username: { equals: identifier, mode: 'insensitive' } },
+                    { email: { equals: identifier, mode: 'insensitive' } },
+                ],
+            },
             select: {
                 id: true,
                 name: true,
+                username: true,
                 email: true,
                 password: true,
                 role: true,
@@ -70,6 +86,7 @@ const login = async (req, res) => {
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                designation: user.designation,
                 departmentId: user.departmentId,
                 organizationId: user.organizationId,
                 isActive: user.isActive,
@@ -95,6 +112,7 @@ const login = async (req, res) => {
             res.json({
                 id: user.id,
                 name: user.name,
+                username: user.username,
                 email: user.email,
                 role: user.role,
                 departmentId: user.departmentId,
@@ -105,7 +123,7 @@ const login = async (req, res) => {
             });
         }
         else {
-            res.status(401).json({ message: 'Invalid email or password' });
+            res.status(401).json({ message: 'Invalid username or password' });
         }
     }
     catch (error) {
@@ -192,11 +210,36 @@ const changePassword = async (req, res) => {
         }
         const salt = await bcrypt_1.default.genSalt(10);
         const hashedPassword = await bcrypt_1.default.hash(newPassword, salt);
-        await prismaClient_1.default.user.update({
+        const updatedUser = await prismaClient_1.default.user.update({
             where: { id: userId },
-            data: { password: hashedPassword, mustChangePassword: false, tokenVersion: { increment: 1 } }
+            data: { password: hashedPassword, mustChangePassword: false, tokenVersion: { increment: 1 } },
+            select: {
+                id: true,
+                name: true,
+                username: true,
+                email: true,
+                role: true,
+                designation: true,
+                departmentId: true,
+                organizationId: true,
+                isActive: true,
+                mustChangePassword: true,
+                tokenVersion: true,
+            },
         });
         (0, cache_1.invalidateAuthUserCache)(userId);
+        (0, cache_1.setCachedAuthUser)(updatedUser.id, {
+            id: updatedUser.id,
+            name: updatedUser.name,
+            email: updatedUser.email,
+            role: updatedUser.role,
+            designation: updatedUser.designation,
+            departmentId: updatedUser.departmentId,
+            organizationId: updatedUser.organizationId,
+            isActive: updatedUser.isActive,
+            mustChangePassword: updatedUser.mustChangePassword,
+            tokenVersion: updatedUser.tokenVersion ?? 0,
+        });
         await (0, activityLogUtils_1.createActivityLog)({
             userId,
             action: 'PASSWORD_CHANGED',
@@ -205,7 +248,20 @@ const changePassword = async (req, res) => {
             description: 'User changed password',
             req
         });
-        res.json({ message: 'Password changed successfully' });
+        const token = generateToken(updatedUser.id, updatedUser.tokenVersion ?? 0);
+        const isProduction = process.env.NODE_ENV === 'production';
+        res.cookie('token', token, {
+            httpOnly: true,
+            secure: isProduction,
+            sameSite: isProduction ? 'none' : 'lax',
+            maxAge: 30 * 24 * 60 * 60 * 1000,
+        });
+        res.json({
+            message: 'Password changed successfully',
+            token,
+            mustChangePassword: false,
+            role: updatedUser.role,
+        });
     }
     catch (error) {
         console.error(error);
@@ -219,16 +275,18 @@ const requestPasswordReset = async (req, res) => {
         if (!parsed.success) {
             return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid email' });
         }
-        const { email } = parsed.data;
-        const user = await prismaClient_1.default.user.findUnique({ where: { email } });
+        const identifier = (parsed.data.email || parsed.data.username || '').trim();
+        const user = identifier.includes('@')
+            ? await prismaClient_1.default.user.findUnique({ where: { email: identifier } })
+            : await prismaClient_1.default.user.findFirst({ where: { username: { equals: identifier, mode: 'insensitive' } } });
         if (!user) {
-            return res.json({ message: 'If an account with that email exists, a password reset request has been sent to the administrator.' });
+            return res.json({ message: 'If an account with that username or email exists, a password reset request has been sent to the administrator.' });
         }
         if (user.canResetPassword) {
             return res.json({ alreadyGranted: true, message: 'You already have permission to reset your password. Please set your new password.' });
         }
         await prismaClient_1.default.user.update({
-            where: { email },
+            where: { id: user.id },
             data: { resetPasswordRequested: true }
         });
         const admins = await prismaClient_1.default.user.findMany({
@@ -258,8 +316,11 @@ const executePasswordReset = async (req, res) => {
         if (!parsed.success) {
             return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
         }
-        const { email, resetCode, newPassword } = parsed.data;
-        const user = await prismaClient_1.default.user.findUnique({ where: { email } });
+        const { resetCode, newPassword } = parsed.data;
+        const identifier = (parsed.data.email || parsed.data.username || '').trim();
+        const user = identifier.includes('@')
+            ? await prismaClient_1.default.user.findUnique({ where: { email: identifier } })
+            : await prismaClient_1.default.user.findFirst({ where: { username: { equals: identifier, mode: 'insensitive' } } });
         if (!user || !user.canResetPassword || !user.resetTokenHash || !user.resetTokenExpiresAt) {
             return res.status(403).json({ message: 'Invalid or unapproved password reset request.' });
         }
@@ -273,7 +334,7 @@ const executePasswordReset = async (req, res) => {
         }
         const hashedPassword = await bcrypt_1.default.hash(newPassword, 10);
         await prismaClient_1.default.user.update({
-            where: { email },
+            where: { id: user.id },
             data: {
                 password: hashedPassword,
                 canResetPassword: false,
@@ -355,6 +416,7 @@ const googleAuth = async (req, res) => {
         res.json({
             id: user.id,
             name: user.name,
+            username: user.username,
             email: user.email,
             role: user.role,
             departmentId: user.departmentId,
@@ -377,6 +439,7 @@ const getMe = async (req, res) => {
             select: {
                 id: true,
                 name: true,
+                username: true,
                 email: true,
                 role: true,
                 departmentId: true,

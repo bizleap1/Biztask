@@ -118,10 +118,18 @@ export const addTeamMember = async (req: AuthRequest, res: Response) => {
     }
 
     const { userId, role } = parsed.data;
+    const isTeamLead = req.user?.role === 'TeamLead';
     const team = await prisma.team.findFirst({
-      where: { id: teamId, organizationId: req.user!.organizationId }
+      where: {
+        id: teamId,
+        organizationId: req.user!.organizationId,
+        ...(isTeamLead && {
+          OR: [{ leadId: req.user!.id }, { members: { some: { userId: req.user!.id } } }]
+        })
+      }
     });
     if (!team) return res.status(404).json({ message: 'Team not found' });
+    const memberRole = isTeamLead ? 'Member' : role;
 
     const user = await prisma.user.findFirst({
       where: { id: userId, organizationId: req.user!.organizationId }
@@ -130,11 +138,11 @@ export const addTeamMember = async (req: AuthRequest, res: Response) => {
 
     const membership = await prisma.teamMembership.upsert({
       where: { teamId_userId: { teamId, userId } },
-      update: { role },
-      create: { teamId, userId, role },
+      update: { role: memberRole },
+      create: { teamId, userId, role: memberRole },
     });
 
-    if (role === 'Lead') {
+    if (memberRole === 'Lead') {
       await prisma.team.update({ where: { id: teamId }, data: { leadId: userId } });
     }
 
@@ -143,7 +151,7 @@ export const addTeamMember = async (req: AuthRequest, res: Response) => {
       action: 'TEAM_MEMBER_ADDED',
       entityType: 'Team',
       entityId: teamId,
-      description: `Added user ID ${userId} to team ${team.name} as ${role}`,
+      description: `Added user ID ${userId} to team ${team.name} as ${memberRole}`,
       req,
     });
 
@@ -160,8 +168,15 @@ export const removeTeamMember = async (req: AuthRequest, res: Response) => {
     const userId = Number(req.params.userId);
     if (isNaN(teamId) || isNaN(userId)) return res.status(400).json({ message: 'Invalid ID' });
 
+    const isTeamLead = req.user?.role === 'TeamLead';
     const team = await prisma.team.findFirst({
-      where: { id: teamId, organizationId: req.user!.organizationId },
+      where: {
+        id: teamId,
+        organizationId: req.user!.organizationId,
+        ...(isTeamLead && {
+          OR: [{ leadId: req.user!.id }, { members: { some: { userId: req.user!.id } } }]
+        })
+      },
       select: { id: true }
     });
     if (!team) return res.status(404).json({ message: 'Team not found' });

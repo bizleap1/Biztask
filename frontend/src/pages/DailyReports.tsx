@@ -135,53 +135,53 @@ export default function DailyReports() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-500 mb-1">Total Reports</p>
-            <p className="text-3xl font-bold text-gray-900">{reports.length}</p>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-medium text-gray-500 mb-1 truncate">Total Reports</p>
+            <p className="text-2xl sm:text-3xl font-bold text-gray-900">{reports.length}</p>
           </div>
-          <div className="bg-indigo-50 text-indigo-600 p-3 rounded-lg">
-            <FileText size={24} />
-          </div>
-        </div>
-        
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-500 mb-1">Today's Reports</p>
-            <p className="text-3xl font-bold text-[var(--color-brand-black)]">{todaysReports.length}</p>
-          </div>
-          <div className="bg-gray-50 text-[var(--color-brand-black)] p-3 rounded-lg">
-            <CheckCircle size={24} />
+          <div className="bg-indigo-50 text-indigo-600 p-2 sm:p-3 rounded-lg shrink-0">
+            <FileText size={20} className="sm:w-6 sm:h-6" />
           </div>
         </div>
         
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-500 mb-1">Pending Review</p>
-            <p className="text-3xl font-bold text-yellow-600">{pendingReview.length}</p>
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-medium text-gray-500 mb-1 truncate">Today&apos;s Reports</p>
+            <p className="text-2xl sm:text-3xl font-bold text-[var(--color-brand-black)]">{todaysReports.length}</p>
           </div>
-          <div className="bg-yellow-50 text-yellow-600 p-3 rounded-lg">
-            <Eye size={24} />
+          <div className="bg-gray-50 text-[var(--color-brand-black)] p-2 sm:p-3 rounded-lg shrink-0">
+            <CheckCircle size={20} className="sm:w-6 sm:h-6" />
           </div>
         </div>
         
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-500 mb-1">Needs Correction</p>
-            <p className="text-3xl font-bold text-red-600">{needsCorrection.length}</p>
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-medium text-gray-500 mb-1 truncate">Pending Review</p>
+            <p className="text-2xl sm:text-3xl font-bold text-yellow-600">{pendingReview.length}</p>
           </div>
-          <div className="bg-red-50 text-red-600 p-3 rounded-lg">
-            <AlertCircle size={24} />
+          <div className="bg-yellow-50 text-yellow-600 p-2 sm:p-3 rounded-lg shrink-0">
+            <Eye size={20} className="sm:w-6 sm:h-6" />
+          </div>
+        </div>
+        
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-medium text-gray-500 mb-1 truncate">Needs Correction</p>
+            <p className="text-2xl sm:text-3xl font-bold text-red-600">{needsCorrection.length}</p>
+          </div>
+          <div className="bg-red-50 text-red-600 p-2 sm:p-3 rounded-lg shrink-0">
+            <AlertCircle size={20} className="sm:w-6 sm:h-6" />
           </div>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex gap-4 items-center">
-        <Filter className="text-gray-400" />
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-3 sm:gap-4 items-center">
+        <Filter className="text-gray-400 hidden sm:block shrink-0" />
         <select 
-          className="p-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full sm:w-auto p-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
           value={filters.status}
           onChange={(e) => setFilters({...filters, status: e.target.value})}
         >
@@ -191,24 +191,26 @@ export default function DailyReports() {
           <option value="Needs Correction">Needs Correction</option>
         </select>
 
-        <input 
-          type="date"
-          className="p-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-gray-600"
-          value={filters.startDate}
-          onChange={(e) => setFilters({...filters, startDate: e.target.value})}
-        />
-        <span className="text-gray-400">to</span>
-        <input 
-          type="date"
-          className="p-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-gray-600"
-          value={filters.endDate}
-          onChange={(e) => setFilters({...filters, endDate: e.target.value})}
-        />
+        <div className="w-full sm:w-auto flex items-center gap-2">
+          <input 
+            type="date"
+            className="flex-1 sm:w-auto p-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-gray-600 text-sm"
+            value={filters.startDate}
+            onChange={(e) => setFilters({...filters, startDate: e.target.value})}
+          />
+          <span className="text-gray-400 text-sm shrink-0">to</span>
+          <input 
+            type="date"
+            className="flex-1 sm:w-auto p-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-gray-600 text-sm"
+            value={filters.endDate}
+            onChange={(e) => setFilters({...filters, endDate: e.target.value})}
+          />
+        </div>
       </div>
 
       {/* Bulk Actions */}
       {(selectedIds.length > 0 || reports.length > 0) && (
-        <div className="flex justify-end gap-3 mb-2">
+        <div className="flex flex-wrap justify-end gap-2 sm:gap-3 mb-2">
           {selectedIds.length > 0 && (
             <button
               onClick={handleDeleteSelected}
@@ -229,8 +231,13 @@ export default function DailyReports() {
       )}
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        {reports.length === 0 ? (
+          <div className="p-8 text-center text-gray-500 text-sm">
+            No reports found matching your filters.
+          </div>
+        ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse min-w-[680px]">
             <thead>
               <tr className="bg-gray-50/50 border-b border-gray-100 text-gray-500 text-sm">
                 <th className="p-4 font-medium w-12">
@@ -245,14 +252,7 @@ export default function DailyReports() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {reports.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-gray-500">
-                    No reports found matching your filters.
-                  </td>
-                </tr>
-              ) : (
-                reports.map(report => (
+              {reports.map(report => (
                   <tr key={report.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="p-4">
                       <input type="checkbox" checked={selectedIds.includes(report.id)} onChange={() => handleSelectRow(report.id)} className="rounded border-gray-300" />
@@ -312,11 +312,11 @@ export default function DailyReports() {
                       </button>
                     </td>
                   </tr>
-                ))
-              )}
+                ))}
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* View Modal */}
@@ -371,7 +371,7 @@ export default function DailyReports() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2">Pending Work</h3>
                   <div className="bg-gray-50 p-4 rounded-lg text-gray-800 whitespace-pre-wrap h-full border border-gray-100">

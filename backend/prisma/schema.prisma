@@ -24,7 +24,8 @@ model Organization {
 model User {
   id                     Int                 @id @default(autoincrement())
   name                   String
-  email                  String              @unique
+  username               String?             @unique
+  email                  String?             @unique
   password               String
   role                   String              @default("Employee") // SuperAdmin, Manager, TeamLead, Employee, ClientUser (legacy: DevEmployee, MediaEmployee, Viewer)
   designation            String?
@@ -700,18 +701,28 @@ model Receipt {
 }
 
 model Attendance {
-  id          Int       @id @default(autoincrement())
-  userId      Int
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workDate    DateTime
-  checkInAt   DateTime?
-  checkOutAt  DateTime?
-  status      String    @default("Present") // Present, Late, Half-Day, Absent
-  source      String    @default("Manual") // Manual, Petpooja, Google
-  externalRef String?
-  isDeleted   Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id               Int       @id @default(autoincrement())
+  userId           Int
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workDate         DateTime
+  checkInAt        DateTime?
+  checkOutAt       DateTime?
+  status           String    @default("Present") // Present, Late, Half-Day, Absent
+  source           String    @default("Manual") // Manual, Petpooja, Google
+  externalRef      String?
+  selfieUrl        String?
+  checkInIp        String?
+  checkInIsp       String?
+  checkInHostname  String?
+  checkInLocation  String?
+  checkInLatitude  Float?
+  checkInLongitude Float?
+  checkInAccuracy  Float?
+  networkStatus    String?
+  userAgent        String?
+  isDeleted        Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@unique([userId, workDate, externalRef], map: "Attendance_user_workDate_externalRef_key")
   @@index([userId])

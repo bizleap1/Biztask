@@ -30,6 +30,9 @@ const createTask = async (req, res) => {
             if (!user || (user.departmentId !== null && user.departmentId !== Number(departmentId))) {
                 return res.status(400).json({ message: 'Assigned employee must belong to the selected department.' });
             }
+            if (!(0, rbac_1.canAssignTaskToRole)(req.user.role, user.role)) {
+                return res.status(403).json({ message: 'Employees cannot assign tasks to Admins, Managers, or Team Leads.' });
+            }
         }
         if (parsedProjectId && req.user.role !== 'ProjectManager') {
             const project = await prismaClient_1.default.project.findFirst({
@@ -86,7 +89,10 @@ const createTask = async (req, res) => {
             const teamMembership = await prismaClient_1.default.teamMembership.findFirst({
                 where: {
                     userId: Number(assignedToId),
-                    team: { isActive: true, leadId: req.user.id }
+                    team: {
+                        isActive: true,
+                        OR: [{ leadId: req.user.id }, { members: { some: { userId: req.user.id } } }]
+                    }
                 }
             });
             if (!teamMembership) {
@@ -189,7 +195,12 @@ const getTasks = async (req, res) => {
         }
         else if (role === 'TeamLead') {
             const memberships = await prismaClient_1.default.teamMembership.findMany({
-                where: { team: { isActive: true, leadId: id } },
+                where: {
+                    team: {
+                        isActive: true,
+                        OR: [{ leadId: id }, { members: { some: { userId: id } } }]
+                    }
+                },
                 select: { userId: true }
             });
             const teamUserIds = [...new Set([id, ...memberships.map(membership => membership.userId)])];
@@ -365,8 +376,11 @@ const updateTask = async (req, res) => {
             : (assignedToId ? Number(assignedToId) : null);
         if (nextAssignedToId && nextAssignedToId !== existingTask.assignedToId) {
             const targetUser = await prismaClient_1.default.user.findUnique({ where: { id: nextAssignedToId } });
-            if (!targetUser || targetUser.departmentId !== existingTask.departmentId) {
+            if (!targetUser || (targetUser.departmentId !== null && targetUser.departmentId !== existingTask.departmentId)) {
                 return res.status(400).json({ message: 'Assigned employee must belong to the task department.' });
+            }
+            if (!(0, rbac_1.canAssignTaskToRole)(req.user.role, targetUser.role)) {
+                return res.status(403).json({ message: 'Employees cannot assign tasks to Admins, Managers, or Team Leads.' });
             }
             if (req.user.role === 'ProjectManager' && existingTask.projectId) {
                 const membership = await prismaClient_1.default.projectMembership.findUnique({

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Eye } from 'lucide-react';
 import { taskService } from '../services/taskService';
+import { formatDateTime } from '../utils/dateTime';
 
 export default function MyTasks() {
   const [tasks, setTasks] = useState<any[]>([]);
@@ -41,8 +42,8 @@ export default function MyTasks() {
       </div>
 
       {/* Filters */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-center">
-        <div className="flex-1 min-w-[250px] relative">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-3 sm:gap-4 items-center">
+        <div className="w-full sm:flex-1 sm:min-w-[250px] relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
           <input 
             type="text"
@@ -52,7 +53,7 @@ export default function MyTasks() {
             className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-300"
           />
         </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300">
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full sm:w-auto border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300">
           <option value="">All Status</option>
           <option value="Pending">Pending</option>
           <option value="In Progress">In Progress</option>
@@ -98,7 +99,7 @@ export default function MyTasks() {
               <div className="border-t border-gray-100 p-4 bg-gray-50 flex items-center justify-between">
                 <div>
                   <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Deadline</p>
-                  <p className="text-sm font-medium text-gray-900">{new Date(t.deadline).toLocaleDateString()}</p>
+                  <p className="text-sm font-medium text-gray-900">{formatDateTime(t.deadline)}</p>
                 </div>
                 <Link to={`/tasks/${t.id}`} className="flex items-center gap-2 text-sm font-medium text-[var(--color-brand-black)] hover:text-[var(--color-brand-black)]">
                   <Eye size={16} /> View Details

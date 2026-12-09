@@ -6,7 +6,7 @@ import api from '../services/api';
 import { getRoleHome, normalizeRole } from '../utils/roles';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -64,18 +64,19 @@ export default function Login() {
     }
   };
 
-  const performLogin = async (loginEmail: string, loginPass: string) => {
+  const performLogin = async (loginUsername: string, loginPass: string) => {
     setError('');
     setLoading(true);
     try {
       const { data } = await api.post('/auth/login', {
-        email: loginEmail,
+        username: loginUsername.trim(),
         password: loginPass
       });
       
       sessionStorage.setItem('user', JSON.stringify({
         id: data.id,
         name: data.name,
+        username: data.username,
         email: data.email,
         role: normalizeRole(data.role),
         departmentId: data.departmentId,
@@ -98,11 +99,11 @@ export default function Login() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    await performLogin(email, password);
+    await performLogin(username, password);
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-main)] flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-[100dvh] bg-[var(--color-bg-main)] flex flex-col justify-center py-8 px-4 sm:py-12 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Subtle Background Pattern */}
       <div className="absolute inset-0 z-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, black 1px, transparent 0)', backgroundSize: '40px 40px' }}></div>
       
@@ -128,19 +129,20 @@ export default function Login() {
             )}
             
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-[var(--color-text-main)] mb-1">
-                Email address
+              <label htmlFor="username" className="block text-sm font-medium text-[var(--color-text-main)] mb-1">
+                Username
               </label>
               <div>
                 <input
-                  id="email"
-                  name="email"
-                  type="email"
+                  id="username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   className="input-field"
-                  placeholder="Enter your email"
+                  placeholder="Enter your username"
                 />
               </div>
             </div>
@@ -171,7 +173,7 @@ export default function Login() {
             </div>
 
             <div>
-              <button type="submit" disabled={loading} className="btn-primary py-2.5 flex justify-center items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+              <button type="submit" disabled={loading} className="w-full btn-primary py-2.5 flex justify-center items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
                 {loading ? <span className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></span> : null}
                 {loading ? 'Signing in...' : 'Sign in'}
               </button>
@@ -201,8 +203,8 @@ export default function Login() {
             </h2>
             <p className="text-sm text-gray-500 mb-6">
               {forgotMode === 'request' 
-                ? 'Enter your email to request password reset permission from your admin.' 
-                : 'Enter your email and new password to reset.'}
+                ? 'Enter your username or email to request password reset permission from your admin.' 
+                : 'Enter your username or email and new password to reset.'}
             </p>
 
             {forgotMsg && (
@@ -217,13 +219,13 @@ export default function Login() {
 
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Email address</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Username or Email</label>
                 <input 
-                  type="email" 
+                  type="text" 
                   value={forgotEmail}
                   onChange={e => setForgotEmail(e.target.value)}
                   className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-                  placeholder="Enter your email"
+                  placeholder="Enter your username or email"
                 />
               </div>
 

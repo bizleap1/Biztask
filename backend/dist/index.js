@@ -40,6 +40,7 @@ const authMiddleware_1 = require("./middleware/authMiddleware");
 const roleMiddleware_1 = require("./middleware/roleMiddleware");
 const rbac_1 = require("./utils/rbac");
 const app = (0, express_1.default)();
+app.set('trust proxy', 1);
 const prismaClient_1 = __importDefault(require("./prismaClient"));
 const PORT = process.env.PORT || 5000;
 const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';

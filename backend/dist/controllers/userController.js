@@ -129,11 +129,14 @@ const deleteDepartment = async (req, res) => {
 exports.deleteDepartment = deleteDepartment;
 const getAssignableUsers = async (req, res) => {
     try {
+        const employeeOnly = (0, rbac_1.isEmployeeLevelRole)(req.user.role);
         const users = await prismaClient_1.default.user.findMany({
             where: {
                 organizationId: req.user.organizationId,
                 isActive: true,
-                role: { notIn: ['SuperAdmin', 'ClientUser'] }
+                role: employeeOnly
+                    ? { in: ['Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager'] }
+                    : { notIn: ['SuperAdmin', 'ClientUser', 'Viewer'] }
             },
             select: {
                 id: true,
@@ -183,6 +186,7 @@ const getUsers = async (req, res) => {
             select: {
                 id: true,
                 name: true,
+                username: isAdminOrManager,
                 email: isAdminOrManager,
                 role: true,
                 departmentId: true,
@@ -211,6 +215,7 @@ const getUserById = async (req, res) => {
             select: {
                 id: true,
                 name: true,
+                username: true,
                 email: true,
                 role: true,
                 organizationId: true,
@@ -273,10 +278,44 @@ exports.getUserById = getUserById;
 // @access  Private/SuperAdmin, Manager
 const createUser = async (req, res) => {
     try {
-        const { name, email, password, role, departmentId, designation } = req.body;
-        const userExists = await prismaClient_1.default.user.findUnique({ where: { email } });
-        if (userExists) {
-            return res.status(400).json({ message: 'User already exists' });
+        const { name, username: rawUsername, email, password, role, departmentId, designation } = req.body;
+        const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        const cleanName = typeof name === 'string' ? name.trim() : '';
+        const toSlug = (val) => val
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, '.')
+            .replace(/^\.+|\.+$/g, '');
+        let username = typeof rawUsername === 'string' && rawUsername.trim() ? toSlug(rawUsername) : '';
+        if (rawUsername !== undefined && rawUsername !== '' && username.length < 3) {
+            return res.status(400).json({ message: 'Username must be at least 3 characters (letters, numbers, ., _, -)' });
+        }
+        if (!username) {
+            const base = toSlug(cleanName || (cleanEmail ? cleanEmail.split('@')[0] : '') || 'user') || 'user';
+            username = base;
+            let suffix = 2;
+            while (await prismaClient_1.default.user.findFirst({ where: { username: { equals: username, mode: 'insensitive' } }, select: { id: true } })) {
+                username = `${base}${suffix}`;
+                suffix++;
+            }
+        }
+        else {
+            const usernameExists = await prismaClient_1.default.user.findFirst({
+                where: { username: { equals: username, mode: 'insensitive' } },
+                select: { id: true },
+            });
+            if (usernameExists) {
+                return res.status(400).json({ message: 'Username is already taken' });
+            }
+        }
+        if (cleanEmail) {
+            const userExists = await prismaClient_1.default.user.findFirst({
+                where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+                select: { id: true },
+            });
+            if (userExists) {
+                return res.status(400).json({ message: 'A user with this email already exists' });
+            }
         }
         if (!(0, rbac_1.canGrantRole)(req.user.role, role)) {
             return res.status(403).json({ message: `Role '${req.user.role}' is not permitted to create '${role}' accounts` });
@@ -303,8 +342,9 @@ const createUser = async (req, res) => {
         }
         const user = await prismaClient_1.default.user.create({
             data: {
-                name,
-                email,
+                name: cleanName || name,
+                username,
+                email: cleanEmail || null,
                 password: hashedPassword,
                 role,
                 organizationId: req.user.organizationId,
@@ -319,7 +359,7 @@ const createUser = async (req, res) => {
             action: 'EMPLOYEE_CREATED',
             entityType: 'User',
             entityId: user.id,
-            description: `Created employee: ${user.name}`,
+            description: `Created employee: ${user.name} (@${user.username})`,
             req
         });
         await (0, notificationUtils_1.createNotification)({
@@ -333,6 +373,7 @@ const createUser = async (req, res) => {
         res.status(201).json({
             id: user.id,
             name: user.name,
+            username: user.username,
             email: user.email,
             role: user.role,
             designation: user.designation,
@@ -363,7 +404,24 @@ const updateUser = async (req, res) => {
         if (user.role === 'SuperAdmin' && req.user?.role !== 'SuperAdmin') {
             return res.status(403).json({ message: 'Only SuperAdmin can modify SuperAdmin accounts' });
         }
-        const { name, role, departmentId, designation, isActive } = req.body;
+        const { name, username: rawUsername, role, departmentId, designation, isActive } = req.body;
+        let nextUsername = user.username;
+        if (typeof rawUsername === 'string' && rawUsername.trim()) {
+            const candidate = rawUsername.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '.').replace(/^\.+|\.+$/g, '');
+            if (candidate.length < 3) {
+                return res.status(400).json({ message: 'Username must be at least 3 characters' });
+            }
+            if (candidate !== (user.username || '').toLowerCase()) {
+                const duplicate = await prismaClient_1.default.user.findFirst({
+                    where: { username: { equals: candidate, mode: 'insensitive' }, id: { not: targetId } },
+                    select: { id: true },
+                });
+                if (duplicate) {
+                    return res.status(400).json({ message: 'Username is already taken' });
+                }
+            }
+            nextUsername = candidate;
+        }
         if (role !== undefined && role !== user.role) {
             if (!(0, rbac_1.canGrantRole)(req.user.role, role)) {
                 return res.status(403).json({ message: 'You are not permitted to assign this role' });
@@ -400,6 +458,7 @@ const updateUser = async (req, res) => {
             where: { id: targetId, organizationId: req.user.organizationId },
             data: {
                 name: name || user.name,
+                username: nextUsername,
                 role: role || user.role,
                 departmentId: assignedDepartmentId,
                 designation: designation !== undefined ? designation : user.designation,
@@ -408,6 +467,7 @@ const updateUser = async (req, res) => {
             select: {
                 id: true,
                 name: true,
+                username: true,
                 email: true,
                 role: true,
                 departmentId: true,

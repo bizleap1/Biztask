@@ -62,3 +62,37 @@ export function canGrantRole(actorRole: string, targetRole: string): boolean {
 export function isStaffRole(role: string): boolean {
   return role !== 'ClientUser';
 }
+
+export function isEmployeeLevelRole(role: string): boolean {
+  const normalized = normalizeRole(role);
+  return normalized === 'Employee' || normalized === 'SocialMediaManager';
+}
+
+export function canAssignTaskToRole(actorRole: string, targetRole: string): boolean {
+  if (targetRole === 'ClientUser' || targetRole === 'Viewer') {
+    return false;
+  }
+  if (isEmployeeLevelRole(actorRole)) {
+    return isEmployeeLevelRole(targetRole);
+  }
+  return true;
+}
+
+export function isSocialMediaDesignation(designation?: string | null): boolean {
+  const normalized = (designation || '').trim().toLowerCase();
+  return normalized === 'social media manager' || normalized === 'smm';
+}
+
+export function hasContentCalendarAccess(role: string, designation?: string | null): boolean {
+  const normalized = normalizeRole(role);
+  if (normalized === 'ClientUser' || normalized === 'Viewer') {
+    return false;
+  }
+  if (['SuperAdmin', 'Admin', 'TeamLead'].includes(normalized)) {
+    return true;
+  }
+  if (role === 'SocialMediaManager') {
+    return true;
+  }
+  return isSocialMediaDesignation(designation);
+}

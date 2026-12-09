@@ -20,6 +20,8 @@ const DEFAULT_SETTINGS = [
   { key: 'daily_report_reminder_time', value: '19:00', category: 'Notifications', description: 'Daily report reminder cutoff time (24h, IST Asia/Kolkata)' },
   { key: 'client_at_risk_overdue_threshold', value: '3', category: 'ClientRules', description: 'Overdue tasks count before flagging a client At-Risk' },
   { key: 'require_proof_by_default', value: 'true', category: 'General', description: 'Require task proof by default when creating tasks' },
+  { key: 'office_allowed_ips', value: '', category: 'Security', description: 'Comma-separated public IPs of approved office routers (e.g., Airtel office Wi-Fi)' },
+  { key: 'office_location_label', value: 'Office Router', category: 'Security', description: 'Label for the registered office network' },
 ];
 
 export const getSettings = async (_req: AuthRequest, res: Response) => {

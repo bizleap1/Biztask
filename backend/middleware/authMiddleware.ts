@@ -8,8 +8,9 @@ export interface AuthRequest extends Request {
   user?: {
     id: number;
     name: string;
-    email: string;
+    email: string | null;
     role: string;
+    designation?: string | null;
     departmentId: number | null;
     organizationId: number;
     isActive: boolean;
@@ -52,6 +53,7 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
             name: true,
             email: true,
             role: true,
+            designation: true,
             departmentId: true,
             organizationId: true,
             isActive: true,

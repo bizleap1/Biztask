@@ -84,8 +84,8 @@ export default function Settings() {
       <form onSubmit={handleSave} className="card p-6 space-y-5">
         {settings.map(item => (
           <div key={item.key} className="border-b border-gray-100 pb-4 last:border-b-0 last:pb-0">
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-sm font-semibold text-gray-800 font-mono">{item.key}</label>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <label className="text-sm font-semibold text-gray-800 font-mono break-all">{item.key}</label>
               <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{item.category}</span>
             </div>
             {item.description && <p className="text-xs text-gray-500 mb-2">{item.description}</p>}

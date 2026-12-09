@@ -8,6 +8,7 @@ const activityLogUtils_1 = require("../utils/activityLogUtils");
 const notificationUtils_1 = require("../utils/notificationUtils");
 const rbac_1 = require("../utils/rbac");
 const reportUtils_1 = require("../utils/reportUtils");
+const cache_1 = require("../utils/cache");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
 // @desc    Submit a daily report
 // @route   POST /api/daily-reports
@@ -81,6 +82,7 @@ const submitReport = async (req, res) => {
                 entityId: report.id
             });
         }
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         res.status(201).json(report);
     }
     catch (error) {
@@ -231,6 +233,7 @@ const updateReport = async (req, res) => {
                 status: 'Submitted' // Reset status if it was Needs Correction
             }
         });
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         res.json(updated);
     }
     catch (error) {
@@ -282,6 +285,7 @@ const reviewReport = async (req, res) => {
             entityType: 'DailyReport',
             entityId: updated.id
         });
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         res.json(updated);
     }
     catch (error) {
@@ -336,6 +340,7 @@ const markNeedsCorrection = async (req, res) => {
             entityType: 'DailyReport',
             entityId: updated.id
         });
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         res.json(updated);
     }
     catch (error) {
@@ -362,6 +367,7 @@ const deleteReport = async (req, res) => {
             return res.status(403).json({ message: 'Not authorized' });
         }
         await prismaClient_1.default.dailyReport.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         res.json({ message: 'Report deleted successfully' });
     }
     catch (error) {
@@ -392,6 +398,7 @@ const bulkDeleteReports = async (req, res) => {
             whereClause.userId = req.user.id;
         }
         const deleted = await prismaClient_1.default.dailyReport.updateMany({ where: whereClause, data: { isDeleted: true } });
+        (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
         res.json({ message: `${deleted.count} reports deleted successfully` });
     }
     catch (error) {

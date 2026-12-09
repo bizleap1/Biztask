@@ -30,15 +30,15 @@
 
 @layer components {
   .btn-primary {
-    @apply w-full flex justify-center items-center py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-[var(--color-brand-black)] hover:bg-[var(--color-brand-matte)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300 transition-colors;
+    @apply inline-flex justify-center items-center py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-[var(--color-brand-black)] hover:bg-[var(--color-brand-matte)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300 transition-colors cursor-pointer;
   }
 
   .btn-secondary {
-    @apply w-full flex justify-center items-center py-2 px-4 border border-[var(--color-brand-gray-medium)] rounded-lg shadow-sm text-sm font-medium text-[var(--color-brand-black)] bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300 transition-colors;
+    @apply inline-flex justify-center items-center py-2 px-4 border border-[var(--color-brand-gray-medium)] rounded-lg shadow-sm text-sm font-medium text-[var(--color-brand-black)] bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300 transition-colors cursor-pointer;
   }
 
   .btn-danger {
-    @apply w-full flex justify-center items-center py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-colors;
+    @apply inline-flex justify-center items-center py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-colors cursor-pointer;
   }
 
   .input-field {
@@ -67,6 +67,25 @@
 
   .badge-neutral {
     @apply px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-700 border border-gray-200;
+  }
+}
+
+/* Mobile-only layout polish (< 768px): keeps desktop view untouched */
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 

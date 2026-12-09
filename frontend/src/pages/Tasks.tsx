@@ -5,6 +5,7 @@ import { taskService } from '../services/taskService';
 import { userService } from '../services/userService';
 import { aiService } from '../services/aiService';
 import api from '../services/api';
+import { formatDateTime, toDateTimeLocalInput, toIsoFromDateTimeInput } from '../utils/dateTime';
 
 const DEV_CATEGORIES = [
   'Website Development', 'Frontend Change', 'Backend API', 'Bug Fix',
@@ -177,6 +178,7 @@ export default function Tasks() {
               return {
                 ...prev,
                 ...parsedData,
+                deadline: parsedData.deadline ? toDateTimeLocalInput(parsedData.deadline) : prev.deadline,
                 departmentId: deptId || prev.departmentId,
               };
             });
@@ -201,10 +203,14 @@ export default function Tasks() {
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const payload = {
+        ...formData,
+        deadline: toIsoFromDateTimeInput(formData.deadline)
+      };
       if (editingTaskId) {
-        await taskService.updateTask(editingTaskId, formData);
+        await taskService.updateTask(editingTaskId, payload);
       } else {
-        await taskService.createTask(formData);
+        await taskService.createTask(payload);
       }
       setShowAddModal(false);
       setEditingTaskId(null);
@@ -306,7 +312,7 @@ export default function Tasks() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Task Management</h1>
           <p className="text-gray-500 text-sm mt-1">Assign and track all company tasks.</p>
@@ -316,19 +322,19 @@ export default function Tasks() {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
           {isAdminOrSuper && (
             <button
               onClick={handleMicClick}
               disabled={isParsingTask}
-              className={`flex items-center gap-2 px-4 py-2 rounded-full font-medium transition-all shadow-sm ${isRecording ? 'bg-red-50 text-red-600 border border-red-200 animate-pulse' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'}`}
+              className={`h-10 sm:h-auto justify-center flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full font-medium text-xs sm:text-sm whitespace-nowrap transition-all shadow-sm ${isRecording ? 'bg-red-50 text-red-600 border border-red-200 animate-pulse' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'}`}
             >
               {isParsingTask ? (
-                <><Loader2 className="w-5 h-5 animate-spin" /> Parsing...</>
+                <><Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin shrink-0" /> Parsing...</>
               ) : isRecording ? (
-                <><MicOff className="w-5 h-5" /> Stop Recording</>
+                <><MicOff className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" /> Stop</>
               ) : (
-                <><Mic className="w-5 h-5" /> Voice Task</>
+                <><Mic className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" /> Voice Task</>
               )}
             </button>
           )}
@@ -341,40 +347,40 @@ export default function Tasks() {
               });
               setShowAddModal(true);
             }}
-          className="bg-[var(--color-brand-black)] hover:bg-[var(--color-brand-matte)] text-white font-medium py-2 px-5 rounded-full flex items-center gap-2 shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5"
+          className={`h-10 sm:h-auto ${isAdminOrSuper ? '' : 'col-span-2 sm:col-span-1'} justify-center bg-[var(--color-brand-black)] hover:bg-[var(--color-brand-matte)] text-white font-medium py-2 px-4 sm:px-5 rounded-full flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap shadow-md hover:shadow-lg transition-all sm:transform sm:hover:-translate-y-0.5`}
         >
-          Create Task <Plus size={20} />
+          Create Task <Plus size={18} className="shrink-0 sm:w-5 sm:h-5" />
         </button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-500 font-medium">Total</p>
-          <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="bg-white p-3.5 sm:p-4 rounded-xl shadow-sm border border-gray-100">
+          <p className="text-xs sm:text-sm text-gray-500 font-medium truncate">Total</p>
+          <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-0.5">{stats.total}</p>
         </div>
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-500 font-medium">Pending</p>
-          <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
+        <div className="bg-white p-3.5 sm:p-4 rounded-xl shadow-sm border border-gray-100">
+          <p className="text-xs sm:text-sm text-gray-500 font-medium truncate">Pending</p>
+          <p className="text-xl sm:text-2xl font-bold text-yellow-600 mt-0.5">{stats.pending}</p>
         </div>
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-500 font-medium">In Progress</p>
-          <p className="text-2xl font-bold text-[var(--color-brand-black)]">{stats.inProgress}</p>
+        <div className="bg-white p-3.5 sm:p-4 rounded-xl shadow-sm border border-gray-100">
+          <p className="text-xs sm:text-sm text-gray-500 font-medium truncate">In Progress</p>
+          <p className="text-xl sm:text-2xl font-bold text-[var(--color-brand-black)] mt-0.5">{stats.inProgress}</p>
         </div>
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-500 font-medium">Submitted</p>
-          <p className="text-2xl font-bold text-purple-600">{stats.submitted}</p>
+        <div className="bg-white p-3.5 sm:p-4 rounded-xl shadow-sm border border-gray-100">
+          <p className="text-xs sm:text-sm text-gray-500 font-medium truncate">Submitted</p>
+          <p className="text-xl sm:text-2xl font-bold text-purple-600 mt-0.5">{stats.submitted}</p>
         </div>
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-500 font-medium">Approved</p>
-          <p className="text-2xl font-bold text-green-600">{stats.approved}</p>
+        <div className="col-span-2 md:col-span-1 bg-white p-3.5 sm:p-4 rounded-xl shadow-sm border border-gray-100">
+          <p className="text-xs sm:text-sm text-gray-500 font-medium truncate">Approved</p>
+          <p className="text-xl sm:text-2xl font-bold text-green-600 mt-0.5">{stats.approved}</p>
         </div>
       </div>
 
       {/* Bulk Actions */}
       {(selectedIds.length > 0 || tasks.length > 0) && (
-        <div className="flex justify-end gap-3 mb-2">
+        <div className="flex flex-wrap justify-end gap-2 sm:gap-3 mb-2">
           {selectedIds.length > 0 && (
             <button
               onClick={handleDeleteSelected}
@@ -395,8 +401,8 @@ export default function Tasks() {
       )}
 
       {/* Filters */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-center">
-        <div className="flex-1 min-w-[250px] relative">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-3 sm:gap-4 items-center">
+        <div className="w-full sm:flex-1 sm:min-w-[250px] relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
           <input 
             type="text"
@@ -406,7 +412,7 @@ export default function Tasks() {
             className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-300"
           />
         </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300">
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full sm:w-auto border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300">
           <option value="">All Status</option>
           <option value="Pending">Pending</option>
           <option value="In Progress">In Progress</option>
@@ -414,7 +420,7 @@ export default function Tasks() {
           <option value="Approved">Approved</option>
           <option value="Rejected">Rejected</option>
         </select>
-        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300">
+        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="w-full sm:w-auto border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300">
           <option value="">All Departments</option>
           <option value="2">Development</option>
           <option value="3">Media</option>
@@ -422,9 +428,14 @@ export default function Tasks() {
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-gray-200 overflow-hidden">
+      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+        {loading ? (
+          <div className="px-6 py-8 text-center text-gray-500 text-sm">Loading tasks...</div>
+        ) : filteredTasks.length === 0 ? (
+          <div className="px-6 py-8 text-center text-gray-500 text-sm">No tasks found.</div>
+        ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
+          <table className="w-full text-left border-collapse text-sm min-w-[700px]">
             <thead>
               <tr className="border-b border-gray-200 text-gray-500 bg-white">
                 <th className="p-4 font-medium w-12">
@@ -439,12 +450,7 @@ export default function Tasks() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500">Loading tasks...</td></tr>
-              ) : filteredTasks.length === 0 ? (
-                <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500">No tasks found.</td></tr>
-              ) : (
-                filteredTasks.map((t) => (
+              {filteredTasks.map((t) => (
                   <Fragment key={t.id}>
                   <tr 
                     key={t.id} 
@@ -548,7 +554,7 @@ export default function Tasks() {
                             {t.priority}
                           </span>
                         )}
-                        <span className="text-xs text-gray-400">{new Date(t.deadline).toLocaleDateString()}</span>
+                        <span className="text-xs text-gray-400">{formatDateTime(t.deadline)}</span>
                       </div>
                     </td>
                     <td className="px-5 py-3 border-r border-gray-100">
@@ -594,7 +600,7 @@ export default function Tasks() {
                               category: t.category || '',
                               assignedToId: String(t.assignedToId || ''),
                               priority: t.priority,
-                              deadline: new Date(t.deadline).toISOString().split('T')[0],
+                              deadline: toDateTimeLocalInput(t.deadline),
                               proofRequired: t.proofRequired,
                               proofType: t.proofType || '',
                               clientVisible: t.clientVisible === true,
@@ -602,7 +608,7 @@ export default function Tasks() {
                             });
                             setShowAddModal(true);
                           }}
-                          className="text-gray-400 hover:text-indigo-600 transition-colors p-1 opacity-0 group-hover:opacity-100 mr-2"
+                          className="text-gray-400 hover:text-indigo-600 transition-colors p-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 mr-2"
                           title="Edit Task"
                         >
                           <Edit size={16} />
@@ -611,7 +617,7 @@ export default function Tasks() {
                       {(isSuperAdmin || loggedInUser?.role === 'Manager' || t.assignedBy?.id === loggedInUser?.id) && (
                         <button 
                           onClick={(e) => { e.stopPropagation(); handleDelete(t.id); }}
-                          className="text-gray-400 hover:text-red-600 transition-colors p-1 opacity-0 group-hover:opacity-100"
+                          className="text-gray-400 hover:text-red-600 transition-colors p-1 opacity-100 md:opacity-0 md:group-hover:opacity-100"
                           title="Delete"
                         >
                           <Trash2 size={16} />
@@ -678,11 +684,11 @@ export default function Tasks() {
                     </tr>
                   )}
                   </Fragment>
-                ))
-              )}
+                ))}
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Add Modal */}
@@ -704,7 +710,7 @@ export default function Tasks() {
                   <textarea required value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} className="w-full px-3 py-2 border rounded-md h-24" />
                 </div>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Department *</label>
                     <select required value={formData.departmentId} onChange={e => setFormData({...formData, departmentId: e.target.value, category: '', assignedToId: ''})} className="w-full px-3 py-2 border rounded-md">
@@ -722,7 +728,7 @@ export default function Tasks() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Assign To</label>
                     <select disabled={!formData.departmentId} value={formData.assignedToId} onChange={e => setFormData({...formData, assignedToId: e.target.value})} className="w-full px-3 py-2 border rounded-md">
@@ -731,12 +737,12 @@ export default function Tasks() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Deadline *</label>
-                    <input required type="date" value={formData.deadline} onChange={e => setFormData({...formData, deadline: e.target.value})} className="w-full px-3 py-2 border rounded-md" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Deadline (Date & Time) *</label>
+                    <input required type="datetime-local" value={formData.deadline} onChange={e => setFormData({...formData, deadline: e.target.value})} className="w-full px-3 py-2 border rounded-md" />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
                     <select value={formData.priority} onChange={e => setFormData({...formData, priority: e.target.value})} className="w-full px-3 py-2 border rounded-md">
@@ -761,7 +767,7 @@ export default function Tasks() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                   <div>
                     <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1">
                       <input type="checkbox" checked={formData.proofRequired} onChange={e => setFormData({...formData, proofRequired: e.target.checked})} className="rounded text-[var(--color-brand-black)] focus:ring-gray-300" />

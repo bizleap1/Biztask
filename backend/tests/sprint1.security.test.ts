@@ -45,6 +45,7 @@ const mockPrisma = vi.hoisted(() => ({
   department: {
     findMany: vi.fn(),
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
   },
   $transaction: vi.fn(async (cb: any): Promise<any> => (typeof cb === 'function' ? cb(mockPrisma) : Promise.all(cb))),
 }));
@@ -306,6 +307,47 @@ describe('Sprint 1 Security & Regression Tests', () => {
           data: expect.objectContaining({ completionPercentage: 100 }),
         })
       );
+    });
+
+    it('blocks SocialMediaManager and Employee from assigning tasks to Admin, SuperAdmin, or TeamLead', async () => {
+      mockPrisma.user.findFirst.mockReset();
+      mockPrisma.department.findFirst.mockReset();
+      for (const actorRole of ['SocialMediaManager', 'Employee']) {
+        for (const targetRole of ['SuperAdmin', 'Admin', 'TeamLead']) {
+          mockPrisma.user.findUnique.mockResolvedValueOnce({
+            id: 30,
+            name: 'Staff',
+            email: 'staff@bizleap.com',
+            role: actorRole,
+            departmentId: 3,
+            organizationId: 1,
+            isActive: true,
+            mustChangePassword: false,
+          });
+          mockPrisma.department.findFirst.mockResolvedValueOnce({ id: 3, name: 'Media', organizationId: 1 });
+          mockPrisma.user.findFirst.mockResolvedValueOnce({
+            id: 99,
+            name: 'Target',
+            role: targetRole,
+            departmentId: 3,
+            organizationId: 1,
+          });
+
+          const res = await request(app)
+            .post('/api/tasks')
+            .set('Authorization', `Bearer ${signToken(30)}`)
+            .send({
+              title: 'Test Task',
+              description: 'Desc',
+              departmentId: 3,
+              category: 'Instagram Post',
+              assignedToId: 99,
+              deadline: '2026-12-15T18:00:00.000Z',
+            });
+
+          expect(res.status).toBe(403);
+        }
+      }
     });
   });
 });

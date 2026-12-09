@@ -110,12 +110,12 @@ export default function ReviewSubmissions() {
 
       {/* Bulk Actions */}
       {(selectedIds.length > 0 || submissions.length > 0) && (
-        <div className="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+        <div className="flex flex-wrap justify-between items-center gap-3 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
           <div className="flex items-center gap-2">
             <input type="checkbox" checked={selectedIds.length === submissions.length && submissions.length > 0} onChange={handleSelectAll} className="rounded border-gray-300 w-4 h-4" id="selectAll" />
             <label htmlFor="selectAll" className="text-sm font-medium text-gray-700 cursor-pointer">Select All</label>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-2 sm:gap-3 w-full sm:w-auto">
             {selectedIds.length > 0 && (
               <button
                 onClick={handleDeleteSelected}

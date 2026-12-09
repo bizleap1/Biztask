@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { portalService } from '../services/portalService';
 import { openInvoicePrintWindow, type InvoiceData } from '../utils/invoiceTemplate';
+import { formatDateTime } from '../utils/dateTime';
 import {
   Briefcase,
   CheckCircle2,
@@ -131,20 +132,20 @@ export default function ClientPortal() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
-      <div className="bg-gradient-to-r from-gray-900 to-gray-800 text-white rounded-2xl p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-gray-900 to-gray-800 text-white rounded-2xl p-4 sm:p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs uppercase tracking-wider text-gray-300 font-semibold">Client Workspace</p>
-          <h1 className="text-2xl font-bold mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold mt-1">
             {clients.length === 1 ? `${clients[0].name} Portal` : 'Client Portal'}
           </h1>
-          <p className="text-sm text-gray-300 mt-1">
+          <p className="text-xs sm:text-sm text-gray-300 mt-1">
             Track project milestones, review deliverables & content calendars, download GST invoices, and submit requests.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setActiveTab('requests')}
-          className="inline-flex items-center gap-2 bg-white text-gray-900 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-gray-100 transition"
+          className="w-full sm:w-auto justify-center inline-flex items-center gap-2 bg-white text-gray-900 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-gray-100 transition"
         >
           <MessageSquarePlus size={16} /> New Request
         </button>
@@ -165,45 +166,45 @@ export default function ClientPortal() {
       )}
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-medium">
-            <span>Active Projects</span>
-            <FolderKanban size={16} className="text-indigo-600" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 text-gray-500 text-xs font-medium">
+            <span className="truncate">Active Projects</span>
+            <FolderKanban size={16} className="text-indigo-600 shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-gray-900 mt-2">{totalProjects}</p>
+          <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-2">{totalProjects}</p>
         </div>
-        <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-medium">
-            <span>Pending Approvals</span>
-            <Clock size={16} className="text-amber-600" />
+        <div className="bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 text-gray-500 text-xs font-medium">
+            <span className="truncate">Pending Approvals</span>
+            <Clock size={16} className="text-amber-600 shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-gray-900 mt-2">{pendingTaskApprovals + pendingContentApprovals}</p>
+          <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-2">{pendingTaskApprovals + pendingContentApprovals}</p>
         </div>
-        <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-medium">
-            <span>Published Reports</span>
-            <FileText size={16} className="text-emerald-600" />
+        <div className="bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 text-gray-500 text-xs font-medium">
+            <span className="truncate">Published Reports</span>
+            <FileText size={16} className="text-emerald-600 shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-gray-900 mt-2">{reports.length}</p>
+          <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-2">{reports.length}</p>
         </div>
-        <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-medium">
-            <span>Balance Due</span>
-            <CreditCard size={16} className="text-rose-600" />
+        <div className="bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 text-gray-500 text-xs font-medium">
+            <span className="truncate">Balance Due</span>
+            <CreditCard size={16} className="text-rose-600 shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-gray-900 mt-2">₹{totalOutstanding.toLocaleString('en-IN')}</p>
+          <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-2 truncate">₹{totalOutstanding.toLocaleString('en-IN')}</p>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
+      <div className="flex overflow-x-auto sm:flex-wrap gap-2 border-b border-gray-200 pb-2">
         {tabs.map(tab => (
           <button
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
+            className={`px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === tab.key
                 ? 'bg-gray-900 text-white'
                 : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
@@ -309,7 +310,7 @@ export default function ClientPortal() {
                       <span className="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700">{task.status}</span>
                     </div>
                     <p className="text-xs text-gray-500">
-                      Project: {task.project?.name || 'General'} · Due: {new Date(task.deadline).toLocaleDateString('en-IN')}
+                      Project: {task.project?.name || 'General'} · Due: {formatDateTime(task.deadline)}
                       {task.assignedTo?.name ? ` · Owner: ${task.assignedTo.name}` : ''}
                     </p>
                   </div>
@@ -437,7 +438,7 @@ export default function ClientPortal() {
           {invoices.length === 0 ? (
             <p className="text-sm text-gray-500">No published invoices.</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[580px]">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
                   <th className="p-3 text-left">Invoice #</th>

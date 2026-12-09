@@ -4,6 +4,7 @@ import { createNotification } from '../utils/notificationUtils';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { roleMatches } from '../utils/rbac';
 import { calculateMonthlyReportRate } from '../utils/reportUtils';
+import { invalidateDashboardCache } from '../utils/cache';
 
 import prisma from '../prismaClient';
 
@@ -88,6 +89,7 @@ export const submitReport = async (req: AuthRequest, res: Response) => {
       });
     }
 
+    invalidateDashboardCache(req.user!.organizationId);
     res.status(201).json(report);
   } catch (error) {
     console.error(error);
@@ -247,6 +249,7 @@ export const updateReport = async (req: AuthRequest, res: Response) => {
       }
     });
 
+    invalidateDashboardCache(req.user!.organizationId);
     res.json(updated);
   } catch (error) {
     console.error(error);
@@ -300,6 +303,7 @@ export const reviewReport = async (req: AuthRequest, res: Response) => {
       entityId: updated.id
     });
 
+    invalidateDashboardCache(req.user!.organizationId);
     res.json(updated);
   } catch (error) {
     console.error(error);
@@ -357,6 +361,7 @@ export const markNeedsCorrection = async (req: AuthRequest, res: Response) => {
       entityId: updated.id
     });
 
+    invalidateDashboardCache(req.user!.organizationId);
     res.json(updated);
   } catch (error) {
     console.error(error);
@@ -381,6 +386,7 @@ export const deleteReport = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ message: 'Not authorized' });
     }
     await prisma.dailyReport.update({ where: { id: Number(req.params.id) }, data: { isDeleted: true } });
+    invalidateDashboardCache(req.user!.organizationId);
     res.json({ message: 'Report deleted successfully' });
   } catch (error) {
     console.error(error);
@@ -411,6 +417,7 @@ export const bulkDeleteReports = async (req: AuthRequest, res: Response) => {
       whereClause.userId = req.user!.id;
     }
     const deleted = await prisma.dailyReport.updateMany({ where: whereClause, data: { isDeleted: true } });
+    invalidateDashboardCache(req.user!.organizationId);
     res.json({ message: `${deleted.count} reports deleted successfully` });
   } catch (error) {
     console.error(error);

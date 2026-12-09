@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import { AuthGuard } from './components/AuthGuard';
+import { hasContentCalendarAccess } from './utils/roles';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Employees = lazy(() => import('./pages/Employees'));
@@ -114,7 +115,7 @@ function App() {
         } />
 
         <Route path="content-calendar" element={
-          <AuthGuard allowedRoles={['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead', 'SocialMediaManager', 'MediaEmployee', 'Employee']}>
+          <AuthGuard allow={u => hasContentCalendarAccess(u.role, u.designation)}>
             <ContentCalendar />
           </AuthGuard>
         } />

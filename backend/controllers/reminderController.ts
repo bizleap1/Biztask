@@ -178,7 +178,7 @@ export const getUnifiedReminders = async (req: AuthRequest, res: Response): Prom
       targetUser: {
         id: number;
         name: string;
-        email: string;
+        email: string | null;
         phone: string | null;
         whatsappNumber: string | null;
       } | null;

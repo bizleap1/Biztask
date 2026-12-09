@@ -45,8 +45,8 @@ export default function ActivityLogs() {
         <p className="text-gray-500 text-sm mt-1">Audit trail of important actions within the operations portal.</p>
       </div>
 
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-center">
-        <form onSubmit={handleSearch} className="flex-1 min-w-[250px] relative">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-3 sm:gap-4 items-center">
+        <form onSubmit={handleSearch} className="w-full sm:flex-1 sm:min-w-[250px] relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
           <input 
             type="text"
@@ -59,7 +59,7 @@ export default function ActivityLogs() {
         <select 
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
-          className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300 text-sm"
+          className="w-full sm:w-auto border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300 text-sm"
         >
           <option value="">All Actions</option>
           <option value="LOGIN">Login</option>
@@ -74,7 +74,7 @@ export default function ActivityLogs() {
         <select 
           value={entityFilter}
           onChange={(e) => setEntityFilter(e.target.value)}
-          className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300 text-sm"
+          className="w-full sm:w-auto border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300 text-sm"
         >
           <option value="">All Entities</option>
           <option value="User">User</option>
@@ -86,8 +86,18 @@ export default function ActivityLogs() {
 
       {/* Audit logs are immutable per security policy */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        {loading ? (
+          <div className="px-6 py-8 text-center text-gray-500 text-sm">Loading logs...</div>
+        ) : logs.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <div className="flex flex-col items-center justify-center">
+              <FileText className="text-gray-300 mb-3" size={32} />
+              <p className="text-gray-500 font-medium text-sm">No activity logs found</p>
+            </div>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse min-w-[640px]">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200">
                 <th className="px-6 py-4 text-sm font-semibold text-gray-600">Time</th>
@@ -98,21 +108,7 @@ export default function ActivityLogs() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-gray-500">Loading logs...</td>
-                </tr>
-              ) : logs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center">
-                    <div className="flex flex-col items-center justify-center">
-                      <FileText className="text-gray-300 mb-3" size={32} />
-                      <p className="text-gray-500 font-medium">No activity logs found</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                logs.map((log) => (
+              {logs.map((log) => (
                   <tr key={log.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4 text-sm text-gray-500 whitespace-nowrap">
                       {new Date(log.createdAt).toLocaleString()}
@@ -137,11 +133,11 @@ export default function ActivityLogs() {
                       {log.description}
                     </td>
                   </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </div>
   );
