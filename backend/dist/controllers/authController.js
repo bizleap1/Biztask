@@ -98,8 +98,7 @@ const login = async (req, res) => {
                 action: 'LOGIN',
                 entityType: 'User',
                 entityId: user.id,
-                description: 'User logged in',
-                req
+                description: `${user.name} logged in`,
             }).catch(err => console.error('Failed to create activity log:', err));
             const token = generateToken(user.id, user.tokenVersion ?? 0);
             const isProduction = process.env.NODE_ENV === 'production';
@@ -402,8 +401,7 @@ const googleAuth = async (req, res) => {
             action: 'LOGIN_GOOGLE',
             entityType: 'User',
             entityId: user.id,
-            description: 'User logged in via Google',
-            req,
+            description: `${user.name} logged in`,
         }).catch(err => console.error('Failed to create activity log:', err));
         const token = generateToken(user.id, user.tokenVersion ?? 0);
         const isProduction = process.env.NODE_ENV === 'production';

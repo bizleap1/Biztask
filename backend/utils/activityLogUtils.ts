@@ -12,21 +12,24 @@ interface CreateActivityLogParams {
   req?: Request;
 }
 
+export const LOGIN_ACTIVITY_ACTIONS = ['LOGIN', 'LOGIN_GOOGLE', 'USER_LOGIN'];
+
 export const createActivityLog = async (params: CreateActivityLogParams) => {
   try {
-    const ipAddress = params.req?.ip || params.req?.connection?.remoteAddress || null;
-    const userAgent = params.req?.headers['user-agent'] || null;
+    if (!LOGIN_ACTIVITY_ACTIONS.includes(params.action)) {
+      return;
+    }
 
     await prisma.activityLog.create({
       data: {
         userId: params.userId,
-        action: params.action,
-        entityType: params.entityType,
-        entityId: params.entityId,
-        description: params.description,
-        metadata: params.metadata ? JSON.stringify(params.metadata) : null,
-        ipAddress,
-        userAgent,
+        action: 'LOGIN',
+        entityType: 'User',
+        entityId: params.userId,
+        description: params.description || 'Logged in',
+        metadata: null,
+        ipAddress: null,
+        userAgent: null,
       },
     });
   } catch (error) {

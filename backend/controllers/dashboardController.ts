@@ -161,7 +161,7 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
         take: 5
       }),
       prisma.activityLog.findMany({
-        where: { isDeleted: false, user: { organizationId } },
+        where: { isDeleted: false, action: { in: ['LOGIN', 'LOGIN_GOOGLE', 'USER_LOGIN'] }, user: { organizationId } },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 8
@@ -205,21 +205,11 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
 
     const missingReportsToday = Math.max(0, expectedSubmitters - todayReports);
 
-    const recentActivityLogs = realActivityLogs.map((log: ActivityLogItem) => {
-      let msg = log.description || '';
-      if (log.user && log.user.name) {
-        if (msg.startsWith('User ')) {
-          msg = msg.replace(/^User /, `${log.user.name} `);
-        } else {
-          msg = `${log.user.name} ${msg.charAt(0).toLowerCase() + msg.slice(1)}`;
-        }
-      }
-      return {
-        type: log.action,
-        message: msg,
-        date: log.createdAt
-      };
-    });
+    const recentActivityLogs = realActivityLogs.map((log: ActivityLogItem) => ({
+      type: 'LOGIN',
+      message: `${log.user?.name || 'User'} logged in`,
+      date: log.createdAt
+    }));
 
     const departmentWiseTaskStats = departments.map((dept: DeptItem) => {
       const stats = departmentWiseTaskStatsRaw.filter((g: DeptCountGroup) => g.departmentId === dept.id);
@@ -374,7 +364,7 @@ export const getManagerDashboard = async (req: AuthRequest, res: Response) => {
         take: 5
       }),
       prisma.activityLog.findMany({
-        where: { isDeleted: false, user: { organizationId } },
+        where: { isDeleted: false, action: { in: ['LOGIN', 'LOGIN_GOOGLE', 'USER_LOGIN'] }, user: { organizationId } },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 8
@@ -402,21 +392,11 @@ export const getManagerDashboard = async (req: AuthRequest, res: Response) => {
     const inactiveTeamEmployees = teamEmployees - activeTeamEmployees;
     const missingTeamReportsToday = Math.max(0, expectedSubmitters - todayTeamReports);
 
-    const recentActivityLogs = realActivityLogs.map((log: ActivityLogItem) => {
-      let msg = log.description || '';
-      if (log.user && log.user.name) {
-        if (msg.startsWith('User ')) {
-          msg = msg.replace(/^User /, `${log.user.name} `);
-        } else {
-          msg = `${log.user.name} ${msg.charAt(0).toLowerCase() + msg.slice(1)}`;
-        }
-      }
-      return {
-        type: log.action,
-        message: msg,
-        date: log.createdAt
-      };
-    });
+    const recentActivityLogs = realActivityLogs.map((log: ActivityLogItem) => ({
+      type: 'LOGIN',
+      message: `${log.user?.name || 'User'} logged in`,
+      date: log.createdAt
+    }));
 
     const teamPerformanceSummary = employees.map((emp: EmployeeItem) => {
       const empTaskGroups = teamTaskGroups.filter((g: UserCountGroup) => g.assignedToId === emp.id);

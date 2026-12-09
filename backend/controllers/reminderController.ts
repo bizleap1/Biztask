@@ -296,15 +296,6 @@ export const buildWhatsAppLink = async (req: AuthRequest, res: Response): Promis
 
     const url = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 
-    await prisma.activityLog.create({
-      data: {
-        userId: req.user!.id,
-        action: 'REMINDER_WHATSAPP_LINK',
-        entityType: 'Reminder',
-        description: `Generated WhatsApp reminder link for ${digits}`,
-      },
-    });
-
     res.json({ url, phone: digits, message });
   } catch (error) {
     console.error('Build WhatsApp Link Error:', error);
@@ -343,15 +334,6 @@ export const buildEmailDraft = async (req: AuthRequest, res: Response): Promise<
 
     const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-    await prisma.activityLog.create({
-      data: {
-        userId: req.user!.id,
-        action: 'REMINDER_EMAIL_DRAFT',
-        entityType: 'Reminder',
-        description: `Generated email reminder draft for ${to}`,
-      },
-    });
 
     res.json({ to, subject, body, mailtoUrl, gmailComposeUrl });
   } catch (error) {

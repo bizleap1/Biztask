@@ -5,27 +5,27 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.bulkDeleteActivityLogs = exports.deleteActivityLog = exports.getMyActivityLogs = exports.getActivityLogs = void 0;
 const rbac_1 = require("../utils/rbac");
+const activityLogUtils_1 = require("../utils/activityLogUtils");
 const prismaClient_1 = __importDefault(require("../prismaClient"));
-// @desc    Get activity logs (Admin/Manager)
+// @desc    Get activity logs (Login records only)
 // @route   GET /api/activity-logs
 // @access  Private/SuperAdmin, Manager
 const getActivityLogs = async (req, res) => {
     try {
-        const { userId, action, entityType, startDate, endDate, search, page = '1', limit = '20' } = req.query;
-        const { role } = req.user;
-        // Employees shouldn't access this route, it's guarded by roleMiddleware
+        const { userId, startDate, endDate, search, page = '1', limit = '20' } = req.query;
         let whereClause = {
             isDeleted: false,
+            action: { in: activityLogUtils_1.LOGIN_ACTIVITY_ACTIONS },
             user: { organizationId: req.user.organizationId }
         };
         if (userId)
             whereClause.userId = Number(userId);
-        if (action)
-            whereClause.action = String(action);
-        if (entityType)
-            whereClause.entityType = String(entityType);
         if (search) {
-            whereClause.description = { contains: String(search) };
+            const term = String(search).trim();
+            whereClause.OR = [
+                { user: { name: { contains: term, mode: 'insensitive' } } },
+                { user: { username: { contains: term, mode: 'insensitive' } } },
+            ];
         }
         if (startDate || endDate) {
             whereClause.createdAt = {};
@@ -43,8 +43,11 @@ const getActivityLogs = async (req, res) => {
         const [logs, total] = await Promise.all([
             prismaClient_1.default.activityLog.findMany({
                 where: whereClause,
-                include: {
-                    user: { select: { id: true, name: true, email: true, role: true } }
+                select: {
+                    id: true,
+                    userId: true,
+                    createdAt: true,
+                    user: { select: { id: true, name: true, username: true, role: true } }
                 },
                 orderBy: { createdAt: 'desc' },
                 skip,
@@ -71,9 +74,19 @@ exports.getActivityLogs = getActivityLogs;
 const getMyActivityLogs = async (req, res) => {
     try {
         const logs = await prismaClient_1.default.activityLog.findMany({
-            where: { userId: req.user.id, isDeleted: false },
+            where: {
+                userId: req.user.id,
+                isDeleted: false,
+                action: { in: activityLogUtils_1.LOGIN_ACTIVITY_ACTIONS },
+            },
+            select: {
+                id: true,
+                userId: true,
+                createdAt: true,
+                user: { select: { id: true, name: true, username: true, role: true } }
+            },
             orderBy: { createdAt: 'desc' },
-            take: 50 // Limit to recent 50
+            take: 50
         });
         res.json(logs);
     }

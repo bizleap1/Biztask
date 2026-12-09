@@ -1,29 +1,31 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { roleMatches } from '../utils/rbac';
+import { LOGIN_ACTIVITY_ACTIONS } from '../utils/activityLogUtils';
 
 import prisma from '../prismaClient';
 
-// @desc    Get activity logs (Admin/Manager)
+// @desc    Get activity logs (Login records only)
 // @route   GET /api/activity-logs
 // @access  Private/SuperAdmin, Manager
 export const getActivityLogs = async (req: AuthRequest, res: Response) => {
   try {
-    const { userId, action, entityType, startDate, endDate, search, page = '1', limit = '20' } = req.query;
-    const { role } = req.user!;
+    const { userId, startDate, endDate, search, page = '1', limit = '20' } = req.query;
 
-    // Employees shouldn't access this route, it's guarded by roleMiddleware
     let whereClause: any = {
       isDeleted: false,
+      action: { in: LOGIN_ACTIVITY_ACTIONS },
       user: { organizationId: req.user!.organizationId }
     };
 
     if (userId) whereClause.userId = Number(userId);
-    if (action) whereClause.action = String(action);
-    if (entityType) whereClause.entityType = String(entityType);
-    
+
     if (search) {
-      whereClause.description = { contains: String(search) };
+      const term = String(search).trim();
+      whereClause.OR = [
+        { user: { name: { contains: term, mode: 'insensitive' } } },
+        { user: { username: { contains: term, mode: 'insensitive' } } },
+      ];
     }
 
     if (startDate || endDate) {
@@ -43,8 +45,11 @@ export const getActivityLogs = async (req: AuthRequest, res: Response) => {
     const [logs, total] = await Promise.all([
       prisma.activityLog.findMany({
         where: whereClause,
-        include: {
-          user: { select: { id: true, name: true, email: true, role: true } }
+        select: {
+          id: true,
+          userId: true,
+          createdAt: true,
+          user: { select: { id: true, name: true, username: true, role: true } }
         },
         orderBy: { createdAt: 'desc' },
         skip,
@@ -71,9 +76,19 @@ export const getActivityLogs = async (req: AuthRequest, res: Response) => {
 export const getMyActivityLogs = async (req: AuthRequest, res: Response) => {
   try {
     const logs = await prisma.activityLog.findMany({
-      where: { userId: req.user!.id, isDeleted: false },
+      where: {
+        userId: req.user!.id,
+        isDeleted: false,
+        action: { in: LOGIN_ACTIVITY_ACTIONS },
+      },
+      select: {
+        id: true,
+        userId: true,
+        createdAt: true,
+        user: { select: { id: true, name: true, username: true, role: true } }
+      },
       orderBy: { createdAt: 'desc' },
-      take: 50 // Limit to recent 50
+      take: 50
     });
     res.json(logs);
   } catch (error) {

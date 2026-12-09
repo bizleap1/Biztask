@@ -107,8 +107,7 @@ export const login = async (req: Request, res: Response) => {
         action: 'LOGIN',
         entityType: 'User',
         entityId: user.id,
-        description: 'User logged in',
-        req
+        description: `${user.name} logged in`,
       }).catch(err => console.error('Failed to create activity log:', err));
 
       const token = generateToken(user.id, user.tokenVersion ?? 0);
@@ -437,8 +436,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       action: 'LOGIN_GOOGLE',
       entityType: 'User',
       entityId: user.id,
-      description: 'User logged in via Google',
-      req,
+      description: `${user.name} logged in`,
     }).catch(err => console.error('Failed to create activity log:', err));
 
     const token = generateToken(user.id, user.tokenVersion ?? 0);

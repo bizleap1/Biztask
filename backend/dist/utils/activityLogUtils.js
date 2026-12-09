@@ -3,22 +3,24 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.createActivityLog = void 0;
+exports.createActivityLog = exports.LOGIN_ACTIVITY_ACTIONS = void 0;
 const prismaClient_1 = __importDefault(require("../prismaClient"));
+exports.LOGIN_ACTIVITY_ACTIONS = ['LOGIN', 'LOGIN_GOOGLE', 'USER_LOGIN'];
 const createActivityLog = async (params) => {
     try {
-        const ipAddress = params.req?.ip || params.req?.connection?.remoteAddress || null;
-        const userAgent = params.req?.headers['user-agent'] || null;
+        if (!exports.LOGIN_ACTIVITY_ACTIONS.includes(params.action)) {
+            return;
+        }
         await prismaClient_1.default.activityLog.create({
             data: {
                 userId: params.userId,
-                action: params.action,
-                entityType: params.entityType,
-                entityId: params.entityId,
-                description: params.description,
-                metadata: params.metadata ? JSON.stringify(params.metadata) : null,
-                ipAddress,
-                userAgent,
+                action: 'LOGIN',
+                entityType: 'User',
+                entityId: params.userId,
+                description: params.description || 'Logged in',
+                metadata: null,
+                ipAddress: null,
+                userAgent: null,
             },
         });
     }

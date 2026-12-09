@@ -179,7 +179,7 @@ describe('Sprint 7 — Reminders & Manual Channels API', () => {
     expect(res.body.templates).toHaveLength(5);
   });
 
-  it('POST /api/reminders/whatsapp-link builds wa.me URL and logs activity', async () => {
+  it('POST /api/reminders/whatsapp-link builds wa.me URL', async () => {
     const app = buildApp();
     const token = makeToken({ id: 1, role: 'SuperAdmin' });
     const res = await request(app)
@@ -195,7 +195,6 @@ describe('Sprint 7 — Reminders & Manual Channels API', () => {
     expect(res.body.phone).toBe('919876543210');
     expect(res.body.url).toContain('https://wa.me/919876543210?text=');
     expect(res.body.message).toContain('Deploy API');
-    expect(mockPrisma.activityLog.create).toHaveBeenCalledTimes(1);
   });
 
   it('POST /api/reminders/whatsapp-link returns 400 on missing/invalid phone', async () => {
@@ -225,6 +224,5 @@ describe('Sprint 7 — Reminders & Manual Channels API', () => {
     expect(res.body.subject).toBe('Upcoming Deadline: Design Review');
     expect(res.body.mailtoUrl).toContain('mailto:alice%40biz.com');
     expect(res.body.gmailComposeUrl).toContain('https://mail.google.com/mail/?view=cm&fs=1');
-    expect(mockPrisma.activityLog.create).toHaveBeenCalledTimes(1);
   });
 });

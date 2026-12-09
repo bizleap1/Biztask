@@ -21,19 +21,6 @@ const clearAllData = async (req, res) => {
             prismaClient_1.default.dailyReport.deleteMany(),
             prismaClient_1.default.task.deleteMany()
         ]);
-        // Optional: Log this massive action
-        // @ts-ignore
-        if (req.user && req.user.id) {
-            await prismaClient_1.default.activityLog.create({
-                data: {
-                    // @ts-ignore
-                    userId: req.user.id,
-                    action: 'SYSTEM_DATA_CLEARED',
-                    description: 'SuperAdmin cleared all tasks, reports, and related data.',
-                    ipAddress: req.ip || null,
-                }
-            });
-        }
         res.status(200).json({ message: 'All system data (tasks, reports, submissions, etc.) cleared successfully.' });
     }
     catch (error) {
@@ -54,19 +41,6 @@ const flushOldData = async (req, res) => {
                 where: { createdAt: { lt: thirtyDaysAgo }, isRead: true }
             })
         ]);
-        // Log the flush action
-        // @ts-ignore
-        if (req.user && req.user.id) {
-            await prismaClient_1.default.activityLog.create({
-                data: {
-                    // @ts-ignore
-                    userId: req.user.id,
-                    action: 'SYSTEM_DATA_FLUSHED',
-                    description: `SuperAdmin flushed ${deletedLogs.count} old activity logs and ${deletedNotifications.count} read notifications.`,
-                    ipAddress: req.ip || null,
-                }
-            });
-        }
         res.status(200).json({
             message: 'Old system data flushed successfully.',
             details: {
