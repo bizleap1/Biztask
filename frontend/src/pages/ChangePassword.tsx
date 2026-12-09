@@ -6,6 +6,7 @@ import { getRoleHome, normalizeRole } from '../utils/roles';
 
 export default function ChangePassword() {
   const initialUser = JSON.parse(sessionStorage.getItem('user') || '{}');
+  const requiresContactInfo = !['SuperAdmin', 'Admin', 'OperationsManager'].includes(initialUser.role || '');
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -34,13 +35,13 @@ export default function ChangePassword() {
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+    if (requiresContactInfo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
       setError('Please enter your valid working Gmail / email address.');
       return;
     }
 
     const waDigits = whatsappNumber.replace(/[^\d]/g, '');
-    if (waDigits.length < 10 || waDigits.length > 15) {
+    if (requiresContactInfo && (waDigits.length < 10 || waDigits.length > 15)) {
       setError('Please enter a valid 10-15 digit working WhatsApp number.');
       return;
     }
@@ -49,8 +50,8 @@ export default function ChangePassword() {
       const data = await authService.changePassword({
         oldPassword,
         newPassword,
-        email: cleanEmail,
-        whatsappNumber: whatsappNumber.trim(),
+        ...(cleanEmail ? { email: cleanEmail } : {}),
+        ...(whatsappNumber.trim() ? { whatsappNumber: whatsappNumber.trim() } : {}),
       });
       
       // Update session user with fresh token, verified contact info, and cleared mustChangePassword flag
@@ -99,7 +100,9 @@ export default function ChangePassword() {
           Complete Your Onboarding
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Set a new password and add your verified Gmail &amp; working WhatsApp number so Admins and Team Leads can reach you.
+          {requiresContactInfo
+            ? 'Set a new password and add your verified Gmail & working WhatsApp number so Admins and Team Leads can reach you.'
+            : 'For security reasons, please update your temporary password before accessing the portal.'}
         </p>
       </div>
 
@@ -117,41 +120,45 @@ export default function ChangePassword() {
               </div>
             )}
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">
-                Working Gmail Address *
-              </label>
-              <div className="mt-1 relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="yourname@gmail.com"
-                  className="appearance-none block w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-gray-300 focus:border-gray-300 sm:text-sm"
-                />
-              </div>
-              <p className="text-[11px] text-gray-500 mt-1">Used for official reminders and drafts synced with your team.</p>
-            </div>
+            {requiresContactInfo && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">
+                    Working Gmail Address *
+                  </label>
+                  <div className="mt-1 relative">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="yourname@gmail.com"
+                      className="appearance-none block w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-gray-300 focus:border-gray-300 sm:text-sm"
+                    />
+                  </div>
+                  <p className="text-[11px] text-gray-500 mt-1">Used for official reminders and drafts synced with your team.</p>
+                </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">
-                Working WhatsApp Number *
-              </label>
-              <div className="mt-1 relative">
-                <MessageCircle className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500" size={16} />
-                <input
-                  type="tel"
-                  required
-                  value={whatsappNumber}
-                  onChange={(e) => setWhatsappNumber(e.target.value)}
-                  placeholder="e.g. 9876543210 or 919876543210"
-                  className="appearance-none block w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-gray-300 focus:border-gray-300 sm:text-sm font-mono"
-                />
-              </div>
-              <p className="text-[11px] text-gray-500 mt-1">10-digit Indian numbers automatically prefix 91 for WhatsApp drafts.</p>
-            </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">
+                    Working WhatsApp Number *
+                  </label>
+                  <div className="mt-1 relative">
+                    <MessageCircle className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500" size={16} />
+                    <input
+                      type="tel"
+                      required
+                      value={whatsappNumber}
+                      onChange={(e) => setWhatsappNumber(e.target.value)}
+                      placeholder="e.g. 9876543210 or 919876543210"
+                      className="appearance-none block w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-gray-300 focus:border-gray-300 sm:text-sm font-mono"
+                    />
+                  </div>
+                  <p className="text-[11px] text-gray-500 mt-1">10-digit Indian numbers automatically prefix 91 for WhatsApp drafts.</p>
+                </div>
+              </>
+            )}
             
             <div>
               <label className="block text-sm font-medium text-gray-700">

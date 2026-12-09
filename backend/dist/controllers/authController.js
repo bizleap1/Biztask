@@ -223,7 +223,8 @@ const changePassword = async (req, res) => {
         const finalEmail = submittedEmail ?? user.email ?? null;
         const submittedWa = typeof whatsappNumber === 'string' && whatsappNumber.trim() ? whatsappNumber.trim() : null;
         const normalizedWa = submittedWa ? (0, contactUtils_1.normalizeWhatsAppNumber)(submittedWa) : null;
-        if (user.mustChangePassword === true) {
+        const isAdminOrSuper = ['SuperAdmin', 'Admin', 'OperationsManager'].includes(user.role);
+        if (user.mustChangePassword === true && !isAdminOrSuper) {
             if (!finalEmail || !(0, contactUtils_1.isValidEmailAddress)(finalEmail)) {
                 return res.status(400).json({ message: 'Please enter a valid working Gmail / email address.' });
             }

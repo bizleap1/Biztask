@@ -14,12 +14,16 @@ export default function Layout() {
   const userStr = sessionStorage.getItem('user');
   const user = JSON.parse(userStr || '{}');
   const role = normalizeRole(user.role || '');
+  const requiresContactPrompt = ['Employee', 'TeamLead'].includes(role);
   const [missingContact, setMissingContact] = useState<boolean>(
-    role !== 'ClientUser' && (!user.whatsappNumber || !user.email)
+    requiresContactPrompt && (!user.whatsappNumber || !user.email)
   );
 
   useEffect(() => {
-    if (!userStr || role === 'ClientUser') return;
+    if (!userStr || !requiresContactPrompt) {
+      setMissingContact(false);
+      return;
+    }
     let active = true;
     const syncContactStatus = async () => {
       try {
@@ -51,7 +55,7 @@ export default function Layout() {
       active = false;
       window.removeEventListener('bizleap-user-updated', handleUserUpdated);
     };
-  }, [role, userStr]);
+  }, [requiresContactPrompt, userStr]);
 
   if (!userStr) {
     return <Navigate to="/login" replace />;

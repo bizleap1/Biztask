@@ -240,8 +240,9 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
     const finalEmail = submittedEmail ?? user.email ?? null;
     const submittedWa = typeof whatsappNumber === 'string' && whatsappNumber.trim() ? whatsappNumber.trim() : null;
     const normalizedWa = submittedWa ? normalizeWhatsAppNumber(submittedWa) : null;
+    const isAdminOrSuper = ['SuperAdmin', 'Admin', 'OperationsManager'].includes(user.role);
 
-    if (user.mustChangePassword === true) {
+    if (user.mustChangePassword === true && !isAdminOrSuper) {
       if (!finalEmail || !isValidEmailAddress(finalEmail)) {
         return res.status(400).json({ message: 'Please enter a valid working Gmail / email address.' });
       }
