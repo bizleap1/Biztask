@@ -374,9 +374,9 @@ export default function TeamLeadDashboard() {
                                 <p className="text-[11px] text-gray-500 truncate mt-0.5">
                                   {member.whatsappNumber || member.phone ? (
                                     <span className="font-mono text-emerald-700 mr-2">WA: +{member.whatsappNumber || member.phone}</span>
-                                  ) : (
+                                  ) : !['SuperAdmin', 'Admin', 'OperationsManager'].includes(member.role) ? (
                                     <span className="text-amber-600 mr-2">Phone no. not added</span>
-                                  )}
+                                  ) : null}
                                   {member.email || 'No email'}
                                 </p>
                               </div>

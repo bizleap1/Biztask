@@ -78,6 +78,7 @@ export default function Employees() {
   const loggedInUser = JSON.parse(sessionStorage.getItem('user') || '{}');
   const isSuperAdmin = loggedInUser.role === 'SuperAdmin';
   const canManageUsers = isSuperAdmin || loggedInUser.role === 'Admin';
+  const isAdminRole = (role?: string) => ['SuperAdmin', 'Admin', 'OperationsManager'].includes(role || '');
 
   const fetchData = async () => {
     try {
@@ -392,17 +393,19 @@ export default function Employees() {
                           <p className="font-medium text-gray-900">{emp.name}</p>
                           <p className="text-xs text-gray-500">
                             {emp.username ? <span className="font-mono font-semibold text-indigo-600 mr-2">@{emp.username}</span> : null}
-                            {emp.email || <span className="text-amber-600">No email</span>}
+                            {emp.email || (!isAdminRole(emp.role) ? <span className="text-amber-600">No email</span> : null)}
                           </p>
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            {emp.whatsappNumber || emp.phone ? (
-                              <span className="font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                                WA: +{emp.whatsappNumber || emp.phone}
-                              </span>
-                            ) : (
-                              <span className="text-amber-600">Phone no. not added</span>
-                            )}
-                          </p>
+                          {(emp.whatsappNumber || emp.phone || !isAdminRole(emp.role)) && (
+                            <p className="text-[11px] text-gray-500 mt-0.5">
+                              {emp.whatsappNumber || emp.phone ? (
+                                <span className="font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                  WA: +{emp.whatsappNumber || emp.phone}
+                                </span>
+                              ) : (
+                                <span className="text-amber-600">Phone no. not added</span>
+                              )}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -737,7 +740,11 @@ export default function Employees() {
                 <div>
                   <p className="text-gray-500">WhatsApp Number</p>
                   <p className="font-semibold font-mono text-emerald-700">
-                    {selectedEmp.whatsappNumber || selectedEmp.phone ? `+${selectedEmp.whatsappNumber || selectedEmp.phone}` : 'Phone no. not added'}
+                    {selectedEmp.whatsappNumber || selectedEmp.phone
+                      ? `+${selectedEmp.whatsappNumber || selectedEmp.phone}`
+                      : isAdminRole(selectedEmp.role)
+                        ? '—'
+                        : 'Phone no. not added'}
                   </p>
                 </div>
                 <div>

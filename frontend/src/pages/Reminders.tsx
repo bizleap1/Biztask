@@ -72,6 +72,8 @@ const CATEGORY_LABELS: Record<ReminderCategory, string> = {
   report_correction: 'Report Correction',
 };
 
+const isAdminRole = (role?: string) => ['SuperAdmin', 'Admin', 'OperationsManager'].includes(role || '');
+
 const renderTemplate = (
   tpl: string,
   vars: Record<string, string>
@@ -503,14 +505,21 @@ export default function Reminders() {
                 </p>
               </div>
             </div>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-              {contacts.filter((c) => Boolean(c.whatsappNumber || c.phone)).length} / {contacts.length} synced
-            </span>
+            {(() => {
+              const tracked = contacts.filter((c) => !isAdminRole(c.role));
+              const syncedCount = tracked.filter((c) => Boolean(c.whatsappNumber || c.phone)).length;
+              return (
+                <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                  {syncedCount} / {tracked.length} synced
+                </span>
+              );
+            })()}
           </div>
 
           <div className="md:hidden divide-y divide-gray-100">
             {contacts.map((contact) => {
               const wa = contact.whatsappNumber || contact.phone;
+              const adminContact = isAdminRole(contact.role);
               return (
                 <div key={contact.id} className="p-3.5 space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -521,13 +530,15 @@ export default function Reminders() {
                         {contact.role}
                       </p>
                     </div>
-                    <span
-                      className={`text-[11px] px-2 py-0.5 rounded-full font-medium shrink-0 ${
-                        wa ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-                      }`}
-                    >
-                      {wa || 'Phone no. not added'}
-                    </span>
+                    {(wa || !adminContact) && (
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full font-medium shrink-0 ${
+                          wa ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {wa || 'Phone no. not added'}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-gray-600 truncate">{contact.email || 'No email added'}</p>
                   <div className="grid grid-cols-2 gap-2 pt-1">
@@ -578,6 +589,8 @@ export default function Reminders() {
                           <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                             +{wa}
                           </span>
+                        ) : isAdminRole(contact.role) ? (
+                          <span className="text-xs text-gray-400">—</span>
                         ) : (
                           <span className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
                             Phone no. not added
@@ -656,7 +669,12 @@ export default function Reminders() {
                   <option value="">-- Select employee --</option>
                   {contacts.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} {c.username ? `(@${c.username})` : ''} {c.whatsappNumber || c.phone ? `· +${c.whatsappNumber || c.phone}` : '· Phone no. not added'}
+                      {c.name} {c.username ? `(@${c.username})` : ''}{' '}
+                      {c.whatsappNumber || c.phone
+                        ? `· +${c.whatsappNumber || c.phone}`
+                        : isAdminRole(c.role)
+                          ? ''
+                          : '· Phone no. not added'}
                     </option>
                   ))}
                 </select>
