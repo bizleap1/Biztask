@@ -26,6 +26,7 @@ export default function AdminDashboard() {
   const [modalTitle, setModalTitle] = useState<string>('');
   const [modalData, setModalData] = useState<any[]>([]);
   const [loadingModal, setLoadingModal] = useState(false);
+  const [reportFilter, setReportFilter] = useState<'all' | 'missing' | 'submitted'>('all');
   const [previewSelfie, setPreviewSelfie] = useState<{ name: string; url: string } | null>(null);
 
   const openModal = async (type: 'employees' | 'tasks' | 'overdue' | 'missingReports', title?: string, filter?: { status?: string, department?: string, isOverdue?: boolean }) => {
@@ -51,15 +52,34 @@ export default function AdminDashboard() {
         }
         setModalData(filtered);
       } else if (type === 'missingReports') {
+        setReportFilter('all');
         const [emps, reports] = await Promise.all([
           userService.getUsers(),
           dailyReportService.getAllReports()
         ]);
-        const today = new Date().toISOString().split('T')[0];
-        const todayReports = reports.filter((r: any) => new Date(r.reportDate).toISOString().split('T')[0] === today);
-        const reportersToday = new Set(todayReports.map((r: any) => r.userId));
-        const missing = emps.filter((e: any) => e.isActive && (e.role === 'DevEmployee' || e.role === 'MediaEmployee') && !reportersToday.has(e.id));
-        setModalData(missing);
+        const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        const reportByUserId = new Map<number, any>();
+        for (const r of reports) {
+          if (r.isDeleted) continue;
+          const reportIst = new Date(r.reportDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+          if (reportIst === todayIst && !reportByUserId.has(r.userId)) {
+            reportByUserId.set(r.userId, r);
+          }
+        }
+        const reportableRoles = new Set(['Employee', 'SocialMediaManager', 'DevEmployee', 'MediaEmployee']);
+        const roster = emps
+          .filter((e: any) => e.isActive && reportableRoles.has(e.role))
+          .map((e: any) => ({
+            ...e,
+            submittedReport: reportByUserId.get(e.id) || null
+          }))
+          .sort((a: any, b: any) => {
+            if (Boolean(a.submittedReport) !== Boolean(b.submittedReport)) {
+              return a.submittedReport ? 1 : -1;
+            }
+            return String(a.name || '').localeCompare(String(b.name || ''));
+          });
+        setModalData(roster);
       }
     } catch (err) {
       console.error('Error fetching modal data', err);
@@ -402,7 +422,7 @@ export default function AdminDashboard() {
                 {modalTitle || (modalType === 'employees' ? 'Active Employees'
                   : modalType === 'tasks' ? 'All Tasks'
                   : modalType === 'overdue' ? 'Overdue Tasks'
-                  : 'Missing Reports (Today)')}
+                  : 'Daily Report Status (Today)')}
               </h2>
               <button 
                 onClick={() => setModalType(null)}
@@ -418,18 +438,66 @@ export default function AdminDashboard() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {modalData.length === 0 ? (
-                    <p className="text-gray-500 text-center py-8">No records found.</p>
-                  ) : (
+                  {modalType === 'missingReports' && modalData.length > 0 && (() => {
+                    const missingCount = modalData.filter((item: any) => !item.submittedReport).length;
+                    const submittedCount = modalData.length - missingCount;
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
+                        <p className="text-xs text-gray-500">
+                          All active employees excluding Team Leads & Admins
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setReportFilter('all')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${reportFilter === 'all' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                          >
+                            All ({modalData.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReportFilter('missing')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${reportFilter === 'missing' ? 'bg-red-600 text-white' : 'bg-red-50 text-red-700 hover:bg-red-100'}`}
+                          >
+                            Not Submitted ({missingCount})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReportFilter('submitted')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${reportFilter === 'submitted' ? 'bg-green-600 text-white' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}
+                          >
+                            Submitted ({submittedCount})
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  {(() => {
+                    const visibleData = modalType === 'missingReports'
+                      ? modalData.filter((item: any) =>
+                          reportFilter === 'all' ? true
+                          : reportFilter === 'missing' ? !item.submittedReport
+                          : Boolean(item.submittedReport)
+                        )
+                      : modalData;
+                    return visibleData.length === 0 ? (
+                      <p className="text-gray-500 text-center py-8">No records found.</p>
+                    ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm min-w-[480px]">
                       <thead className="bg-gray-50 text-gray-500">
                         <tr>
-                          {modalType === 'employees' || modalType === 'missingReports' ? (
+                          {modalType === 'employees' ? (
                             <>
                               <th className="p-3 font-medium rounded-l-lg">Name</th>
                               <th className="p-3 font-medium">Role</th>
-                              <th className="p-3 font-medium rounded-r-lg">{modalType === 'missingReports' || modalType === 'employees' ? 'Status' : 'Department'}</th>
+                              <th className="p-3 font-medium rounded-r-lg">Status</th>
+                            </>
+                          ) : modalType === 'missingReports' ? (
+                            <>
+                              <th className="p-3 font-medium rounded-l-lg">Employee</th>
+                              <th className="p-3 font-medium">Department</th>
+                              <th className="p-3 font-medium rounded-r-lg">Today's Report</th>
                             </>
                           ) : (
                             <>
@@ -442,19 +510,35 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
-                        {modalData.map((item: any) => (
+                        {visibleData.map((item: any) => (
                           <tr key={item.id} className="hover:bg-gray-50/50">
-                            {modalType === 'employees' || modalType === 'missingReports' ? (
+                            {modalType === 'employees' ? (
                               <>
                                 <td className="p-3 font-medium text-gray-900">{item.name}</td>
                                 <td className="p-3 text-gray-600">{item.role}</td>
                                 <td className="p-3 text-gray-600">
-                                  {modalType === 'missingReports' ? (
-                                    <span className="px-2 py-1 rounded text-xs font-semibold bg-red-100 text-red-700">Not Sent</span>
-                                  ) : modalType === 'employees' ? (
-                                    <span className="px-2 py-1 rounded text-xs font-semibold bg-green-100 text-green-700">Active</span>
+                                  <span className="px-2 py-1 rounded text-xs font-semibold bg-green-100 text-green-700">Active</span>
+                                </td>
+                              </>
+                            ) : modalType === 'missingReports' ? (
+                              <>
+                                <td className="p-3">
+                                  <div className="font-medium text-gray-900">{item.name}</div>
+                                  <div className="text-xs text-gray-500">{item.designation || item.role}</div>
+                                </td>
+                                <td className="p-3 text-gray-600">{item.department?.name || 'N/A'}</td>
+                                <td className="p-3">
+                                  {item.submittedReport ? (
+                                    <div className="flex flex-col items-start gap-0.5">
+                                      <span className="px-2 py-1 rounded text-xs font-semibold bg-green-100 text-green-700">
+                                        Submitted{item.submittedReport.status && item.submittedReport.status !== 'Submitted' ? ` (${item.submittedReport.status})` : ''}
+                                      </span>
+                                      <span className="text-[11px] text-gray-400">
+                                        {formatDateTime(item.submittedReport.createdAt)}
+                                      </span>
+                                    </div>
                                   ) : (
-                                    item.department?.name || 'N/A'
+                                    <span className="px-2 py-1 rounded text-xs font-semibold bg-red-100 text-red-700">Not Submitted</span>
                                   )}
                                 </td>
                               </>
@@ -479,7 +563,8 @@ export default function AdminDashboard() {
                       </tbody>
                     </table>
                   </div>
-                  )}
+                    );
+                  })()}
                 </div>
               )}
             </div>
