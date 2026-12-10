@@ -2,9 +2,10 @@ import NodeCache from 'node-cache';
 
 const isTestEnv = () => process.env.NODE_ENV === 'test';
 
-// Short-lived in-memory caches to eliminate redundant Neon PostgreSQL round-trips.
+// In-memory caches to eliminate redundant Neon PostgreSQL round-trips.
 const authUserCache = new NodeCache({ stdTTL: 60, checkperiod: 90, useClones: false });
 const dashboardCache = new NodeCache({ stdTTL: 60, checkperiod: 90, useClones: false });
+const apiResponseCache = new NodeCache({ stdTTL: 25, checkperiod: 30, useClones: false });
 
 export function getCachedAuthUser<T>(userId: number): T | undefined {
   if (isTestEnv()) return undefined;
@@ -34,14 +35,29 @@ export function setCachedDashboard<T>(key: string, data: T): void {
   dashboardCache.set(key, data);
 }
 
+export function getCachedApiResponse(key: string): { statusCode: number; body: unknown } | undefined {
+  if (isTestEnv()) return undefined;
+  return apiResponseCache.get<{ statusCode: number; body: unknown }>(key);
+}
+
+export function setCachedApiResponse(key: string, statusCode: number, body: unknown): void {
+  if (isTestEnv()) return;
+  apiResponseCache.set(key, { statusCode, body });
+}
+
 export function invalidateDashboardCache(organizationId?: number): void {
   if (organizationId === undefined) {
     dashboardCache.flushAll();
+    apiResponseCache.flushAll();
     return;
   }
   const prefix = `org:${organizationId}:`;
-  const keys = dashboardCache.keys().filter(k => k.startsWith(prefix));
-  if (keys.length > 0) {
-    dashboardCache.del(keys);
+  const dashKeys = dashboardCache.keys().filter(k => k.startsWith(prefix));
+  if (dashKeys.length > 0) {
+    dashboardCache.del(dashKeys);
+  }
+  const apiKeys = apiResponseCache.keys().filter(k => k.startsWith(prefix));
+  if (apiKeys.length > 0) {
+    apiResponseCache.del(apiKeys);
   }
 }

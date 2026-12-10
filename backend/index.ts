@@ -35,6 +35,11 @@ import { startScheduler } from './workers/scheduler';
 import { protect } from './middleware/authMiddleware';
 import { authorizeRoles } from './middleware/roleMiddleware';
 import { ALL_VALID_ROLES } from './utils/rbac';
+import {
+  getCachedApiResponse,
+  invalidateDashboardCache,
+  setCachedApiResponse,
+} from './utils/cache';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -139,6 +144,53 @@ app.use(
   protect,
   authorizeRoles(...ALL_VALID_ROLES.filter(role => role !== 'ClientUser'))
 );
+
+// Fast org/user-scoped API GET cache (invalidated immediately on any write)
+app.use('/api', (req: any, res, next) => {
+  if (process.env.NODE_ENV === 'test' || !req.user) {
+    return next();
+  }
+  const method = req.method.toUpperCase();
+  const orgId = req.user.organizationId as number;
+
+  if (method !== 'GET') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) {
+        invalidateDashboardCache(orgId);
+      }
+    });
+    return next();
+  }
+
+  const url = req.originalUrl || req.url;
+  if (
+    url.includes('/export') ||
+    url.includes('/office-network') ||
+    url.includes('/ready') ||
+    url.includes('/health') ||
+    url.includes('/ping') ||
+    url.includes('/neon')
+  ) {
+    return next();
+  }
+
+  const cacheKey = `org:${orgId}:u:${req.user.id}:${url}`;
+  const cached = getCachedApiResponse(cacheKey);
+  if (cached) {
+    res.setHeader('X-Cache', 'HIT');
+    return res.status(cached.statusCode).json(cached.body);
+  }
+
+  const origJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      setCachedApiResponse(cacheKey, res.statusCode, body);
+    }
+    return origJson(body);
+  }) as typeof res.json;
+
+  next();
+});
 app.use('/api/users', userRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/submissions', submissionRoutes);
@@ -186,6 +238,14 @@ if (process.env.NODE_ENV !== 'test' && (process.env.NODE_ENV !== 'production' ||
     console.error('[STARTUP_WARNING] JWT_SECRET is not set in environment variables!');
   }
   startScheduler();
+  // Pre-warm Neon PostgreSQL pool immediately on server boot and keep it warm
+  void prisma.$queryRaw`SELECT 1`.catch(() => {});
+  const dbKeepWarm = setInterval(() => {
+    void prisma.$queryRaw`SELECT 1`.catch(() => {});
+  }, 4 * 60 * 1000);
+  if (typeof dbKeepWarm.unref === 'function') {
+    dbKeepWarm.unref();
+  }
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
   });

@@ -73,12 +73,15 @@ export default function Login() {
         password: loginPass
       });
       
+      const normalizedRole = normalizeRole(data.role);
       sessionStorage.setItem('user', JSON.stringify({
         id: data.id,
         name: data.name,
         username: data.username,
         email: data.email,
-        role: normalizeRole(data.role),
+        phone: data.phone,
+        whatsappNumber: data.whatsappNumber,
+        role: normalizedRole,
         departmentId: data.departmentId,
         designation: data.designation,
         status: data.status,
@@ -89,6 +92,16 @@ export default function Login() {
       if (data.mustChangePassword) {
         navigate('/change-password');
       } else {
+        // Kick off dashboard API calls before React mounts the destination view (deduped in api.ts)
+        const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        if (['SuperAdmin', 'Admin'].includes(normalizedRole)) {
+          void api.get('/dashboard/admin').catch(() => {});
+          void api.get('/attendance', { params: { date: todayIst } }).catch(() => {});
+        } else if (normalizedRole === 'OperationsManager') {
+          void api.get('/dashboard/manager').catch(() => {});
+        } else if (normalizedRole === 'Employee' || normalizedRole === 'SocialMediaManager') {
+          void api.get('/dashboard/employee').catch(() => {});
+        }
         navigate(getRoleHome(data.role));
       }
     } catch (err: any) {

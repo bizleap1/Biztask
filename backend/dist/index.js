@@ -39,6 +39,7 @@ const scheduler_1 = require("./workers/scheduler");
 const authMiddleware_1 = require("./middleware/authMiddleware");
 const roleMiddleware_1 = require("./middleware/roleMiddleware");
 const rbac_1 = require("./utils/rbac");
+const cache_1 = require("./utils/cache");
 const app = (0, express_1.default)();
 app.set('trust proxy', 1);
 const prismaClient_1 = __importDefault(require("./prismaClient"));
@@ -131,6 +132,45 @@ app.get('/api/ready', async (_req, res) => {
 app.use('/api/auth', authRoutes_1.default);
 app.use('/api/portal', portalRoutes_1.default);
 app.use('/api', authMiddleware_1.protect, (0, roleMiddleware_1.authorizeRoles)(...rbac_1.ALL_VALID_ROLES.filter(role => role !== 'ClientUser')));
+// Fast org/user-scoped API GET cache (invalidated immediately on any write)
+app.use('/api', (req, res, next) => {
+    if (process.env.NODE_ENV === 'test' || !req.user) {
+        return next();
+    }
+    const method = req.method.toUpperCase();
+    const orgId = req.user.organizationId;
+    if (method !== 'GET') {
+        res.on('finish', () => {
+            if (res.statusCode < 400) {
+                (0, cache_1.invalidateDashboardCache)(orgId);
+            }
+        });
+        return next();
+    }
+    const url = req.originalUrl || req.url;
+    if (url.includes('/export') ||
+        url.includes('/office-network') ||
+        url.includes('/ready') ||
+        url.includes('/health') ||
+        url.includes('/ping') ||
+        url.includes('/neon')) {
+        return next();
+    }
+    const cacheKey = `org:${orgId}:u:${req.user.id}:${url}`;
+    const cached = (0, cache_1.getCachedApiResponse)(cacheKey);
+    if (cached) {
+        res.setHeader('X-Cache', 'HIT');
+        return res.status(cached.statusCode).json(cached.body);
+    }
+    const origJson = res.json.bind(res);
+    res.json = ((body) => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+            (0, cache_1.setCachedApiResponse)(cacheKey, res.statusCode, body);
+        }
+        return origJson(body);
+    });
+    next();
+});
 app.use('/api/users', userRoutes_1.default);
 app.use('/api/tasks', taskRoutes_1.default);
 app.use('/api/submissions', submissionRoutes_1.default);
@@ -176,6 +216,14 @@ if (process.env.NODE_ENV !== 'test' && (process.env.NODE_ENV !== 'production' ||
         console.error('[STARTUP_WARNING] JWT_SECRET is not set in environment variables!');
     }
     (0, scheduler_1.startScheduler)();
+    // Pre-warm Neon PostgreSQL pool immediately on server boot and keep it warm
+    void prismaClient_1.default.$queryRaw `SELECT 1`.catch(() => { });
+    const dbKeepWarm = setInterval(() => {
+        void prismaClient_1.default.$queryRaw `SELECT 1`.catch(() => { });
+    }, 4 * 60 * 1000);
+    if (typeof dbKeepWarm.unref === 'function') {
+        dbKeepWarm.unref();
+    }
     app.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);
     });

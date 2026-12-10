@@ -1,5 +1,9 @@
 import dns from 'dns';
 import { Request } from 'express';
+import NodeCache from 'node-cache';
+
+const ipInfoCache = new NodeCache({ stdTTL: 3600, checkperiod: 600, useClones: false });
+const geoAddressCache = new NodeCache({ stdTTL: 7200, checkperiod: 600, useClones: false });
 
 export interface NetworkLocationInfo {
   ip: string;
@@ -52,7 +56,7 @@ export function extractClientIp(req: Request): string {
 
 async function reverseDnsLookup(ip: string): Promise<string | null> {
   try {
-    const timeoutPromise = new Promise<null>(resolve => setTimeout(() => resolve(null), 1200));
+    const timeoutPromise = new Promise<null>(resolve => setTimeout(() => resolve(null), 750));
     const lookupPromise = dns.promises.reverse(ip).then(hosts => hosts[0] || null).catch(() => null);
     return await Promise.race([lookupPromise, timeoutPromise]);
   } catch {
@@ -67,7 +71,7 @@ async function geoLookupIp(ip: string): Promise<{
   ipLongitude: number | null;
 }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1800);
+  const timer = setTimeout(() => controller.abort(), 1000);
   try {
     const res = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, {
       signal: controller.signal,
@@ -107,12 +111,15 @@ export async function lookupIpNetworkInfo(ip: string): Promise<NetworkLocationIn
     };
   }
 
+  const cached = ipInfoCache.get<NetworkLocationInfo>(ip);
+  if (cached) return cached;
+
   const [hostname, geo] = await Promise.all([
     reverseDnsLookup(ip),
     geoLookupIp(ip),
   ]);
 
-  return {
+  const result = {
     ip,
     isp: geo.isp,
     hostname,
@@ -120,14 +127,20 @@ export async function lookupIpNetworkInfo(ip: string): Promise<NetworkLocationIn
     ipLatitude: geo.ipLatitude,
     ipLongitude: geo.ipLongitude,
   };
+  ipInfoCache.set(ip, result);
+  return result;
 }
 
 export async function reverseGeocodeCoordinates(latitude: number, longitude: number): Promise<string | null> {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
 
+  const cacheKey = `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
+  const cached = geoAddressCache.get<string>(cacheKey);
+  if (cached) return cached;
+
   const tryNominatim = async (): Promise<string | null> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1800);
+    const timer = setTimeout(() => controller.abort(), 1100);
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}&zoom=18&addressdetails=1`;
       const res = await fetch(url, {
@@ -166,7 +179,7 @@ export async function reverseGeocodeCoordinates(latitude: number, longitude: num
 
   const tryBigDataCloud = async (): Promise<string | null> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1800);
+    const timer = setTimeout(() => controller.abort(), 1100);
     try {
       const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&localityLanguage=en`;
       const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
@@ -184,9 +197,12 @@ export async function reverseGeocodeCoordinates(latitude: number, longitude: num
     }
   };
 
-  const primary = await tryNominatim();
-  if (primary) return primary;
-  return tryBigDataCloud();
+  const [nominatimAddr, bigDataAddr] = await Promise.all([tryNominatim(), tryBigDataCloud()]);
+  const resolved = nominatimAddr || bigDataAddr;
+  if (resolved) {
+    geoAddressCache.set(cacheKey, resolved);
+  }
+  return resolved;
 }
 
 export function haversineDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {

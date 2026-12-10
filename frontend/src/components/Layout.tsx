@@ -60,23 +60,40 @@ export default function Layout() {
 
   useEffect(() => {
     if (!userStr) return;
-    // Prefetch frequently visited route chunks in idle time so tab switching is instant
+    // Prefetch all relevant route chunks in idle time so tab switching renders in 0ms
     const timer = window.setTimeout(() => {
+      if (role === 'ClientUser') {
+        void import('../pages/ClientPortal');
+        return;
+      }
       void import('../pages/Attendance');
       void import('../pages/Settings');
       void import('../pages/Reminders');
+      void import('../pages/Notifications');
+      void import('../pages/Meetings');
+      void import('../pages/TaskDetails');
       if (['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'].includes(role)) {
         void import('../pages/Tasks');
+        void import('../pages/ReviewSubmissions');
         void import('../pages/DailyReports');
         void import('../pages/Teams');
+        void import('../pages/Clients');
         void import('../pages/ActivityLogs');
         void import('../pages/Employees');
-      } else if (role !== 'ClientUser') {
+        void import('../pages/Analytics');
+        void import('../pages/ContentCalendar');
+      }
+      if (['Employee', 'SocialMediaManager', 'TeamLead', 'ProjectManager'].includes(role)) {
         void import('../pages/MyTasks');
         void import('../pages/MyDailyReports');
         void import('../pages/AssignTask');
       }
-    }, 350);
+      if (['SuperAdmin', 'Admin'].includes(role)) {
+        void import('../pages/Finance');
+        void import('../pages/SalesPipeline');
+        void import('../pages/ProjectAssignments');
+      }
+    }, 250);
 
     // Keep Render API container warm while a user actively has a visible portal tab open
     const keepAlive = window.setInterval(() => {

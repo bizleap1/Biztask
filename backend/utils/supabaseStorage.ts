@@ -5,6 +5,7 @@ const supabaseUrl = process.env.SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const defaultBucketName = process.env.SUPABASE_STORAGE_BUCKET || 'bizleap-proofs';
 const signedUrlCache = new NodeCache({ stdTTL: 2700, checkperiod: 300, useClones: false });
+const bucketStatusCache = new NodeCache({ stdTTL: 300, checkperiod: 60, useClones: false });
 
 if (!supabaseUrl || !supabaseKey) {
   console.error('Missing Supabase credentials. File uploads will fail.');
@@ -55,9 +56,13 @@ export const getSupabaseStorageStatus = async (): Promise<{
       error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing in environment variables.',
     };
   }
+  const cached = bucketStatusCache.get<{ configured: boolean; reachable: boolean; bucket: string; error?: string }>('status');
+  if (cached) return cached;
   try {
     await ensureBucketExists(defaultBucketName);
-    return { configured: true, reachable: true, bucket: defaultBucketName };
+    const ok = { configured: true, reachable: true, bucket: defaultBucketName };
+    bucketStatusCache.set('status', ok);
+    return ok;
   } catch (err: any) {
     const causeMsg = err?.originalError?.cause?.message || err?.cause?.message || err?.message || 'Unable to reach Supabase Storage';
     return {

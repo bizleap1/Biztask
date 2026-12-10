@@ -374,15 +374,7 @@ const createUser = async (req, res) => {
             },
         });
         (0, cache_1.invalidateDashboardCache)(req.user.organizationId);
-        await (0, activityLogUtils_1.createActivityLog)({
-            userId: req.user.id,
-            action: 'EMPLOYEE_CREATED',
-            entityType: 'User',
-            entityId: user.id,
-            description: `Created employee: ${user.name} (@${user.username})`,
-            req
-        });
-        await (0, notificationUtils_1.createNotification)({
+        const notifPromise = (0, notificationUtils_1.createNotification)({
             userId: user.id,
             title: 'Account Created',
             message: 'Your BizLeap account has been created.',
@@ -390,6 +382,12 @@ const createUser = async (req, res) => {
             entityType: 'User',
             entityId: user.id
         });
+        if (process.env.NODE_ENV === 'test') {
+            await notifPromise;
+        }
+        else {
+            void notifPromise;
+        }
         res.status(201).json({
             id: user.id,
             name: user.name,
