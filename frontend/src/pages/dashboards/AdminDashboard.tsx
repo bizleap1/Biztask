@@ -53,10 +53,14 @@ export default function AdminDashboard() {
         setModalData(filtered);
       } else if (type === 'missingReports') {
         setReportFilter('all');
-        const [emps, reports] = await Promise.all([
+        const [emps, reports, depts] = await Promise.all([
           userService.getUsers(),
-          dailyReportService.getAllReports()
+          dailyReportService.getAllReports(),
+          userService.getDepartments().catch(() => [])
         ]);
+        const deptNameById = new Map<number, string>(
+          (Array.isArray(depts) ? depts : []).map((d: any) => [d.id, d.name])
+        );
         const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
         const reportByUserId = new Map<number, any>();
         for (const r of reports) {
@@ -71,6 +75,7 @@ export default function AdminDashboard() {
           .filter((e: any) => e.isActive && reportableRoles.has(e.role))
           .map((e: any) => ({
             ...e,
+            departmentName: e.department?.name || deptNameById.get(e.departmentId) || 'N/A',
             submittedReport: reportByUserId.get(e.id) || null
           }))
           .sort((a: any, b: any) => {
@@ -526,7 +531,7 @@ export default function AdminDashboard() {
                                   <div className="font-medium text-gray-900">{item.name}</div>
                                   <div className="text-xs text-gray-500">{item.designation || item.role}</div>
                                 </td>
-                                <td className="p-3 text-gray-600">{item.department?.name || 'N/A'}</td>
+                                <td className="p-3 text-gray-600">{item.departmentName || item.department?.name || 'N/A'}</td>
                                 <td className="p-3">
                                   {item.submittedReport ? (
                                     <div className="flex flex-col items-start gap-0.5">
