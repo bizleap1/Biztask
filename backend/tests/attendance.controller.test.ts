@@ -48,15 +48,22 @@ vi.mock('../utils/cache', () => ({
   invalidateDashboardCache: vi.fn(),
 }));
 
-import { checkIn, checkOut, getAttendance, requestLeave } from '../controllers/attendanceController';
+import { checkIn, checkOut, exportAttendanceCsv, getAttendance, requestLeave } from '../controllers/attendanceController';
 
 const makeRes = () => {
-  const res: any = { statusCode: 200, body: undefined };
+  const res: any = { statusCode: 200, body: undefined, headers: {} as Record<string, string> };
   res.status = vi.fn((code: number) => {
     res.statusCode = code;
     return res;
   });
   res.json = vi.fn((payload: any) => {
+    res.body = payload;
+    return res;
+  });
+  res.setHeader = vi.fn((key: string, val: string) => {
+    res.headers[key] = val;
+  });
+  res.send = vi.fn((payload: any) => {
     res.body = payload;
     return res;
   });
@@ -178,6 +185,53 @@ describe('Attendance controller — SuperAdmin guard, Supabase selfies, and date
       );
       expect(res.body[0].selfieUrl).toBe('https://example.supabase.co/signed-fresh');
       expect(res.body[0].storageProvider).toBe('supabase');
+    }
+  });
+
+  it('exports Excel CSV without selfies for SuperAdmin & Admin only, rejecting other roles', async () => {
+    for (const blockedRole of ['OperationsManager', 'TeamLead', 'Employee']) {
+      const blockedRes = makeRes();
+      await exportAttendanceCsv(
+        { user: { id: 4, role: blockedRole, organizationId: 1 }, query: {} } as any,
+        blockedRes
+      );
+      expect(blockedRes.statusCode).toBe(403);
+    }
+
+    mocks.attendanceFindMany.mockResolvedValue([
+      {
+        id: 21,
+        workDate: new Date('2026-12-10T00:00:00.000Z'),
+        checkInAt: new Date('2026-12-10T04:00:00.000Z'),
+        checkOutAt: new Date('2026-12-10T12:30:00.000Z'),
+        status: 'Present',
+        networkStatus: 'Verified Office Network',
+        checkInLocation: 'Nagpur, Maharashtra',
+        checkInIsp: 'Airtel Broadband',
+        checkInIp: '49.36.12.1',
+        user: {
+          id: 9,
+          name: 'Isha Khatre',
+          username: 'isha.khatre',
+          role: 'Employee',
+          designation: 'Social Media Manager',
+          department: { name: 'Media' },
+        },
+      },
+    ]);
+
+    for (const allowedRole of ['SuperAdmin', 'Admin']) {
+      const res = makeRes();
+      await exportAttendanceCsv(
+        { user: { id: 1, role: allowedRole, organizationId: 1 }, query: { date: '2026-12-10' } } as any,
+        res
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['Content-Type']).toContain('text/csv');
+      expect(res.headers['Content-Disposition']).toContain('attendance-2026-12-10.csv');
+      expect(res.body).toContain('Employee Name');
+      expect(res.body).toContain('Isha Khatre');
+      expect(res.body).not.toMatch(/selfie/i);
     }
   });
 });

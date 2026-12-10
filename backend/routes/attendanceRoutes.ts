@@ -5,6 +5,7 @@ import {
   checkIn,
   checkOut,
   getAttendance,
+  exportAttendanceCsv,
   importAttendance,
   requestLeave,
   getLeaveRequests,
@@ -17,6 +18,7 @@ const router = express.Router();
 router.post('/check-in', protect, checkIn);
 router.post('/check-out', protect, checkOut);
 router.get('/', protect, getAttendance);
+router.get('/export', protect, authorizeRoles('SuperAdmin', 'Admin'), exportAttendanceCsv);
 router.get('/office-network', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'Manager'), getOfficeNetworkStatus);
 router.post('/office-network', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'Manager'), registerOfficeNetwork);
 router.post('/import', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'Manager'), importAttendance);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, Clock, ExternalLink, CalendarDays, X } from 'lucide-react';
+import { Camera, Clock, ExternalLink, CalendarDays, Download, X } from 'lucide-react';
 import { attendanceService } from '../services/attendanceService';
 
 interface AttendanceMonitoringPanelProps {
@@ -24,9 +24,12 @@ export default function AttendanceMonitoringPanel({
   onPreviewSelfie,
 }: AttendanceMonitoringPanelProps) {
   const navigate = useNavigate();
+  const currentUser = JSON.parse(sessionStorage.getItem('user') || '{}');
+  const canExportCsv = ['SuperAdmin', 'Admin'].includes(currentUser.role || '');
   const [internalAttendance, setInternalAttendance] = useState<any[]>([]);
   const [internalLeaves, setInternalLeaves] = useState<any[]>([]);
   const [loading, setLoading] = useState(externalAttendance === undefined);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [localPreview, setLocalPreview] = useState<{ name: string; url: string } | null>(null);
 
   useEffect(() => {
@@ -106,6 +109,23 @@ export default function AttendanceMonitoringPanel({
           >
             <CalendarDays size={14} /> View All Records
           </button>
+          {canExportCsv && (
+            <button
+              type="button"
+              disabled={exportingCsv}
+              onClick={async () => {
+                setExportingCsv(true);
+                try {
+                  await attendanceService.exportAttendanceCsv();
+                } finally {
+                  setExportingCsv(false);
+                }
+              }}
+              className="col-span-2 sm:col-span-1 h-10 sm:h-auto justify-center inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold transition whitespace-nowrap disabled:opacity-50"
+            >
+              <Download size={14} /> {exportingCsv ? 'Exporting...' : 'Export CSV'}
+            </button>
+          )}
         </div>
       </div>
 

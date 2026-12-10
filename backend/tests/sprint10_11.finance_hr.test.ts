@@ -22,6 +22,7 @@ vi.mock('../controllers/attendanceController', () => ({
   checkIn: (_req: any, res: any) => res.status(201).json({ id: 1 }),
   checkOut: (_req: any, res: any) => res.json({ id: 1 }),
   getAttendance: (_req: any, res: any) => res.json([]),
+  exportAttendanceCsv: (_req: any, res: any) => res.setHeader('Content-Type', 'text/csv').send('Date (IST),Employee Name\r\n'),
   importAttendance: (_req: any, res: any) => res.json({ imported: 1, skipped: 0 }),
   requestLeave: (_req: any, res: any) => res.status(201).json({ id: 1, status: 'Pending' }),
   getLeaveRequests: (_req: any, res: any) => res.json([]),
@@ -75,5 +76,17 @@ describe('Sprints 10-11 authorization', () => {
 
     const empRes = await request(buildApp()).post('/api/attendance/office-network').set('x-test-role', 'Employee').send({});
     expect(empRes.status).toBe(403);
+  });
+
+  it('restricts /api/attendance/export strictly to SuperAdmin and Admin', async () => {
+    const app = buildApp();
+    for (const okRole of ['SuperAdmin', 'Admin']) {
+      const res = await request(app).get('/api/attendance/export').set('x-test-role', okRole);
+      expect(res.status).toBe(200);
+    }
+    for (const deniedRole of ['OperationsManager', 'Manager', 'TeamLead', 'Employee']) {
+      const res = await request(app).get('/api/attendance/export').set('x-test-role', deniedRole);
+      expect(res.status).toBe(403);
+    }
   });
 });

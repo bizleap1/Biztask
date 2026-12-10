@@ -280,34 +280,61 @@ export const registerOfficeNetwork = async (req: AuthRequest, res: Response) => 
   }
 };
 
+const formatIstTimeStr = (value?: Date | string | null): string => {
+  if (!value) return '-';
+  return new Date(value).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+const csvEscape = (value: unknown): string => {
+  let str = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+};
+
+const buildAttendanceWhereClause = (req: AuthRequest) => {
+  const where: any = {
+    isDeleted: false,
+    user: { organizationId: req.user!.organizationId }
+  };
+  if (isEmployeeLevelRole(req.user!.role)) {
+    where.userId = req.user!.id;
+  } else if (req.query.userId) {
+    where.userId = Number(req.query.userId);
+  }
+
+  const parseDateBoundary = (raw: string, endOfDay: boolean) => {
+    const trimmed = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return new Date(`${trimmed}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
+    }
+    return new Date(trimmed);
+  };
+
+  if (req.query.date) {
+    const d = String(req.query.date);
+    where.workDate = { gte: parseDateBoundary(d, false), lte: parseDateBoundary(d, true) };
+  } else if (req.query.startDate || req.query.endDate) {
+    where.workDate = {};
+    if (req.query.startDate) where.workDate.gte = parseDateBoundary(String(req.query.startDate), false);
+    if (req.query.endDate) where.workDate.lte = parseDateBoundary(String(req.query.endDate), true);
+  }
+
+  return where;
+};
+
 export const getAttendance = async (req: AuthRequest, res: Response) => {
   try {
-    const where: any = {
-      isDeleted: false,
-      user: { organizationId: req.user!.organizationId }
-    };
-    if (isEmployeeLevelRole(req.user!.role)) {
-      where.userId = req.user!.id;
-    } else if (req.query.userId) {
-      where.userId = Number(req.query.userId);
-    }
-
-    const parseDateBoundary = (raw: string, endOfDay: boolean) => {
-      const trimmed = raw.trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-        return new Date(`${trimmed}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
-      }
-      return new Date(trimmed);
-    };
-
-    if (req.query.date) {
-      const d = String(req.query.date);
-      where.workDate = { gte: parseDateBoundary(d, false), lte: parseDateBoundary(d, true) };
-    } else if (req.query.startDate || req.query.endDate) {
-      where.workDate = {};
-      if (req.query.startDate) where.workDate.gte = parseDateBoundary(String(req.query.startDate), false);
-      if (req.query.endDate) where.workDate.lte = parseDateBoundary(String(req.query.endDate), true);
-    }
+    const where = buildAttendanceWhereClause(req);
 
     const records = await prisma.attendance.findMany({
       where,
@@ -347,6 +374,110 @@ export const getAttendance = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Error loading attendance' });
+  }
+};
+
+export const exportAttendanceCsv = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!['SuperAdmin', 'Admin'].includes(req.user?.role || '')) {
+      return res.status(403).json({ message: 'Only Admins and SuperAdmins can export attendance data.' });
+    }
+
+    const where = buildAttendanceWhereClause(req);
+    const records = await prisma.attendance.findMany({
+      where,
+      select: {
+        id: true,
+        workDate: true,
+        checkInAt: true,
+        checkOutAt: true,
+        status: true,
+        networkStatus: true,
+        checkInLocation: true,
+        checkInIsp: true,
+        checkInIp: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            role: true,
+            designation: true,
+            department: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: [{ workDate: 'desc' }, { checkInAt: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    const searchTerm = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const filteredRecords = searchTerm
+      ? records.filter((rec) => {
+          const hay = [
+            rec.user?.name,
+            rec.user?.username,
+            rec.user?.designation,
+            rec.checkInIsp,
+            rec.checkInLocation,
+            rec.checkInIp,
+            rec.networkStatus,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(searchTerm);
+        })
+      : records;
+
+    const headers = [
+      'Date (IST)',
+      'Employee Name',
+      'Username',
+      'Role',
+      'Department',
+      'Designation',
+      'Check In (IST)',
+      'Check Out (IST)',
+      'Status',
+      'Verification',
+      'Location',
+      'ISP / Network',
+      'IP Address',
+    ];
+
+    const lines = [
+      headers.map(csvEscape).join(','),
+      ...filteredRecords.map((rec) => {
+        const dateStr = rec.workDate ? getIstDateKey(new Date(rec.workDate)) : '';
+        return [
+          dateStr,
+          rec.user?.name || '',
+          rec.user?.username || '',
+          rec.user?.role || '',
+          rec.user?.department?.name || '',
+          rec.user?.designation || '',
+          formatIstTimeStr(rec.checkInAt),
+          formatIstTimeStr(rec.checkOutAt),
+          rec.status || '',
+          rec.networkStatus || '',
+          rec.checkInLocation || '',
+          rec.checkInIsp || '',
+          rec.checkInIp || '',
+        ]
+          .map(csvEscape)
+          .join(',');
+      }),
+    ];
+
+    const csvContent = `\uFEFF${lines.join('\r\n')}`;
+    const filenameDate = req.query.date ? String(req.query.date) : getIstDateKey();
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="attendance-${filenameDate}.csv"`);
+    res.status(200).send(csvContent);
+  } catch (error) {
+    console.error('Export Attendance CSV Error:', error);
+    res.status(500).json({ message: 'Error exporting attendance CSV' });
   }
 };
 
