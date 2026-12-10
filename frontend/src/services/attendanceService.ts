@@ -12,6 +12,8 @@ export interface AttendanceQueryParams {
   date?: string;
   startDate?: string;
   endDate?: string;
+  range?: 'day' | 'week' | 'month';
+  month?: string;
   userId?: number;
   search?: string;
 }
@@ -29,7 +31,17 @@ export const attendanceService = {
     const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const suffix = params?.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const suffix =
+      params?.range === 'day'
+        ? `today-${todayIst}`
+        : params?.range === 'week'
+        ? `week-${todayIst}`
+        : params?.range === 'month' || params?.month
+        ? `month-${params?.month || todayIst.slice(0, 7)}`
+        : params?.startDate || params?.endDate
+        ? `${params.startDate || 'start'}_to_${params.endDate || todayIst}`
+        : params?.date || todayIst;
     link.href = url;
     link.setAttribute('download', `attendance-${suffix}.csv`);
     document.body.appendChild(link);

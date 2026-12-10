@@ -14,12 +14,12 @@ import {
   CalendarDays,
   Search,
   Database,
-  Download,
   X
 } from 'lucide-react';
 import { attendanceService } from '../services/attendanceService';
 import { normalizeRole } from '../utils/roles';
 import SelfieCheckInModal from '../components/SelfieCheckInModal';
+import ExportAttendanceCsvButton from '../components/ExportAttendanceCsvButton';
 
 const toIstDateKey = (value: string | Date) =>
   new Date(value).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -67,7 +67,6 @@ export default function Attendance() {
   const [leaveForm, setLeaveForm] = useState({ startDate: '', endDate: '', leaveType: 'Casual', reason: '' });
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<'in' | 'out' | 'leave' | 'office' | null>(null);
-  const [exportingCsv, setExportingCsv] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showSelfieModal, setShowSelfieModal] = useState(false);
   const [previewSelfie, setPreviewSelfie] = useState<{ name: string; url: string; storageProvider?: string | null } | null>(null);
@@ -175,26 +174,6 @@ export default function Attendance() {
     if (leaveFilter === 'pending') return leaves.filter(l => l.status === 'Pending');
     return leaves;
   }, [leaves, leaveFilter]);
-
-  const handleExportCsv = async () => {
-    setMessage(null);
-    setExportingCsv(true);
-    try {
-      await attendanceService.exportAttendanceCsv(
-        viewMode === 'today'
-          ? { date: todayKey }
-          : {
-              startDate: startDateFilter || undefined,
-              endDate: endDateFilter || undefined,
-              search: searchQuery || undefined,
-            }
-      );
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Unable to export attendance CSV.' });
-    } finally {
-      setExportingCsv(false);
-    }
-  };
 
   const handleCheckOut = async () => {
     setMessage(null);
@@ -449,15 +428,11 @@ export default function Attendance() {
           </div>
 
           {canExportCsv && (
-            <button
-              type="button"
-              disabled={exportingCsv}
-              onClick={handleExportCsv}
-              className="h-10 sm:h-auto justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs sm:text-sm font-semibold whitespace-nowrap transition disabled:opacity-50"
-            >
-              <Download size={15} className="shrink-0" />
-              {exportingCsv ? 'Exporting...' : 'Export CSV (Excel)'}
-            </button>
+            <ExportAttendanceCsvButton
+              buttonLabel="Export CSV (Excel)"
+              extraParams={viewMode === 'all' && searchQuery ? { search: searchQuery } : undefined}
+              onError={text => setMessage({ type: 'error', text })}
+            />
           )}
 
           {!isSuperAdmin && (
@@ -757,15 +732,11 @@ export default function Attendance() {
           </div>
 
           {canExportCsv && (
-            <button
-              type="button"
-              disabled={exportingCsv}
-              onClick={handleExportCsv}
-              className="h-10 sm:h-auto justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs sm:text-sm font-semibold whitespace-nowrap transition disabled:opacity-50"
-            >
-              <Download size={15} className="shrink-0" />
-              {exportingCsv ? 'Exporting...' : 'Export CSV (Excel)'}
-            </button>
+            <ExportAttendanceCsvButton
+              buttonLabel="Export CSV (Excel)"
+              extraParams={viewMode === 'all' && searchQuery ? { search: searchQuery } : undefined}
+              onError={text => setMessage({ type: 'error', text })}
+            />
           )}
 
           {!isSuperAdmin && (

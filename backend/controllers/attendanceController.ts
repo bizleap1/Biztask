@@ -298,6 +298,41 @@ const formatIstTimeStr = (value?: Date | string | null): string => {
   });
 };
 
+const formatDurationStr = (checkInAt?: Date | string | null, checkOutAt?: Date | string | null): string => {
+  if (!checkInAt || !checkOutAt) return '-';
+  const mins = Math.max(0, Math.round((new Date(checkOutAt).getTime() - new Date(checkInAt).getTime()) / 60000));
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return hrs > 0 ? `${hrs}h ${rem}m` : `${rem}m`;
+};
+
+const resolveAttendancePeriod = (req: AuthRequest): { startStr: string; endStr: string; labelSlug: string } | null => {
+  const rawRange = typeof req.query.range === 'string' ? req.query.range.trim().toLowerCase() : '';
+  const rawMonth = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  const todayIst = startOfIstDay();
+  const todayStr = todayIst.toISOString().slice(0, 10);
+
+  if (rawRange === 'day' || rawRange === 'today') {
+    return { startStr: todayStr, endStr: todayStr, labelSlug: `today-${todayStr}` };
+  }
+  if (rawRange === 'week') {
+    const dayOfWeek = todayIst.getUTCDay();
+    const diffToMonday = (dayOfWeek + 6) % 7;
+    const weekStart = new Date(todayIst.getTime() - diffToMonday * 24 * 60 * 60 * 1000);
+    const startStr = weekStart.toISOString().slice(0, 10);
+    return { startStr, endStr: todayStr, labelSlug: `week-${startStr}_to_${todayStr}` };
+  }
+  if (rawRange === 'month' || /^\d{4}-\d{2}$/.test(rawMonth)) {
+    const monthKey = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : todayStr.slice(0, 7);
+    const [yearNum, monthNum] = monthKey.split('-').map(Number);
+    const lastDay = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
+    const startStr = `${monthKey}-01`;
+    const endStr = `${monthKey}-${String(lastDay).padStart(2, '0')}`;
+    return { startStr, endStr, labelSlug: `month-${monthKey}` };
+  }
+  return null;
+};
+
 const csvEscape = (value: unknown): string => {
   let str = value === null || value === undefined ? '' : String(value);
   if (/^[=+\-@\t\r]/.test(str)) {
@@ -328,7 +363,13 @@ const buildAttendanceWhereClause = (req: AuthRequest) => {
     return new Date(trimmed);
   };
 
-  if (req.query.date) {
+  const period = resolveAttendancePeriod(req);
+  if (period) {
+    where.workDate = {
+      gte: parseDateBoundary(period.startStr, false),
+      lte: parseDateBoundary(period.endStr, true),
+    };
+  } else if (req.query.date) {
     const d = String(req.query.date);
     where.workDate = { gte: parseDateBoundary(d, false), lte: parseDateBoundary(d, true) };
   } else if (req.query.startDate || req.query.endDate) {
@@ -450,6 +491,7 @@ export const exportAttendanceCsv = async (req: AuthRequest, res: Response) => {
       'Designation',
       'Check In (IST)',
       'Check Out (IST)',
+      'Working Hours',
       'Status',
       'Verification',
       'Location',
@@ -470,6 +512,7 @@ export const exportAttendanceCsv = async (req: AuthRequest, res: Response) => {
           csvEscape(rec.user?.designation || ''),
           csvEscape(formatIstTimeStr(rec.checkInAt)),
           csvEscape(formatIstTimeStr(rec.checkOutAt)),
+          csvEscape(formatDurationStr(rec.checkInAt, rec.checkOutAt)),
           csvEscape(rec.status || ''),
           csvEscape(rec.networkStatus || ''),
           csvEscape(rec.checkInLocation || ''),
@@ -480,10 +523,17 @@ export const exportAttendanceCsv = async (req: AuthRequest, res: Response) => {
     ];
 
     const csvContent = `\uFEFF${lines.join('\r\n')}`;
-    const filenameDate = req.query.date ? String(req.query.date) : getIstDateKey();
+    const period = resolveAttendancePeriod(req);
+    const filenameSlug = period
+      ? period.labelSlug
+      : req.query.date
+      ? String(req.query.date)
+      : req.query.startDate || req.query.endDate
+      ? `${req.query.startDate || 'start'}_to_${req.query.endDate || getIstDateKey()}`
+      : getIstDateKey();
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="attendance-${filenameDate}.csv"`);
+    res.setHeader('Content-Disposition', `attachment; filename="attendance-${filenameSlug}.csv"`);
     res.status(200).send(csvContent);
   } catch (error) {
     console.error('Export Attendance CSV Error:', error);

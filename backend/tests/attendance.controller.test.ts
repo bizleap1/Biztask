@@ -230,9 +230,37 @@ describe('Attendance controller — SuperAdmin guard, Supabase selfies, and date
       expect(res.headers['Content-Type']).toContain('text/csv');
       expect(res.headers['Content-Disposition']).toContain('attendance-2026-12-10.csv');
       expect(res.body).toContain('Employee Name');
+      expect(res.body).toContain('Working Hours');
+      expect(res.body).toContain('8h 30m');
       expect(res.body).toContain('="10-12-26"');
       expect(res.body).toContain('Isha Khatre');
       expect(res.body).not.toMatch(/selfie/i);
     }
+  });
+
+  it('supports week and month range filters when exporting attendance CSV', async () => {
+    mocks.attendanceFindMany.mockResolvedValue([]);
+
+    const weekRes = makeRes();
+    await exportAttendanceCsv(
+      { user: { id: 1, role: 'SuperAdmin', organizationId: 1 }, query: { range: 'week' } } as any,
+      weekRes
+    );
+    expect(weekRes.statusCode).toBe(200);
+    expect(weekRes.headers['Content-Disposition']).toMatch(/attendance-week-\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}\.csv/);
+    const weekCallWhere = mocks.attendanceFindMany.mock.calls[0][0].where;
+    expect(weekCallWhere.workDate.gte).toBeInstanceOf(Date);
+    expect(weekCallWhere.workDate.lte).toBeInstanceOf(Date);
+
+    const monthRes = makeRes();
+    await exportAttendanceCsv(
+      { user: { id: 1, role: 'Admin', organizationId: 1 }, query: { range: 'month', month: '2026-11' } } as any,
+      monthRes
+    );
+    expect(monthRes.statusCode).toBe(200);
+    expect(monthRes.headers['Content-Disposition']).toContain('attendance-month-2026-11.csv');
+    const monthCallWhere = mocks.attendanceFindMany.mock.calls[1][0].where;
+    expect(monthCallWhere.workDate.gte).toEqual(new Date('2026-11-01T00:00:00.000Z'));
+    expect(monthCallWhere.workDate.lte).toEqual(new Date('2026-11-30T23:59:59.999Z'));
   });
 });
