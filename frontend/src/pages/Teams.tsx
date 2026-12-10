@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Users, Plus, Trash2, UserPlus, ChevronDown, ChevronUp } from 'lucide-react';
+import { Users, Plus, Trash2, UserPlus, ChevronDown, ChevronUp, Edit2 } from 'lucide-react';
 import api from '../services/api';
 import { normalizeRole } from '../utils/roles';
 
@@ -53,6 +53,14 @@ export default function Teams() {
   const [newTeamDeptId, setNewTeamDeptId] = useState<string>('');
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState('');
+
+  // Edit Team modal
+  const [editingTeam, setEditingTeam] = useState<Team | null>(null);
+  const [editTeamName, setEditTeamName] = useState('');
+  const [editTeamDeptId, setEditTeamDeptId] = useState<string>('');
+  const [editTeamLeadId, setEditTeamLeadId] = useState<string>('');
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState('');
 
   // Add Member modal
   const [addMemberTeamId, setAddMemberTeamId] = useState<number | null>(null);
@@ -129,6 +137,44 @@ export default function Teams() {
     }
   };
 
+  const openEditTeam = (team: Team) => {
+    setEditingTeam(team);
+    setEditTeamName(team.name);
+    setEditTeamDeptId(team.departmentId ? String(team.departmentId) : '');
+    setEditTeamLeadId(team.lead?.id ? String(team.lead.id) : '');
+    setEditError('');
+  };
+
+  const handleUpdateTeam = async () => {
+    if (!editingTeam) return;
+    if (!editTeamName.trim()) { setEditError('Team name is required.'); return; }
+    setEditLoading(true);
+    setEditError('');
+    try {
+      await api.put(`/teams/${editingTeam.id}`, {
+        name: editTeamName.trim(),
+        departmentId: editTeamDeptId ? Number(editTeamDeptId) : null,
+        leadId: editTeamLeadId ? Number(editTeamLeadId) : null,
+      });
+      setEditingTeam(null);
+      await fetchData();
+    } catch (err: any) {
+      setEditError(err.response?.data?.message || 'Failed to update team.');
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const handleDeleteTeam = async (team: Team) => {
+    if (!confirm(`Are you sure you want to remove team "${team.name}"? Members will be unassigned from this team.`)) return;
+    try {
+      await api.delete(`/teams/${team.id}`);
+      await fetchData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to remove team.');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -185,7 +231,7 @@ export default function Teams() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 sm:gap-2">
                   {canManageMembers && (
                     <button
                       onClick={e => {
@@ -199,6 +245,30 @@ export default function Teams() {
                     >
                       <UserPlus size={16} />
                     </button>
+                  )}
+                  {isAdminOrManager && (
+                    <>
+                      <button
+                        onClick={e => {
+                          e.stopPropagation();
+                          openEditTeam(team);
+                        }}
+                        className="p-2 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors"
+                        title="Edit Team"
+                      >
+                        <Edit2 size={15} />
+                      </button>
+                      <button
+                        onClick={e => {
+                          e.stopPropagation();
+                          void handleDeleteTeam(team);
+                        }}
+                        className="p-2 rounded-lg text-red-500 hover:bg-red-50 transition-colors"
+                        title="Remove Team"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </>
                   )}
                   {expandedTeam === team.id ? <ChevronUp size={16} className="text-gray-400" /> : <ChevronDown size={16} className="text-gray-400" />}
                 </div>
@@ -341,6 +411,84 @@ export default function Teams() {
                 {addMemberLoading ? <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></span> : <UserPlus size={16} />}
                 {addMemberLoading ? 'Adding...' : 'Add Member'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Team Modal */}
+      {editingTeam && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 relative">
+            <button
+              onClick={() => setEditingTeam(null)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+            <h2 className="text-xl font-bold text-gray-900 mb-1">Edit Team</h2>
+            <p className="text-sm text-gray-500 mb-5">Update team name, department, or team lead.</p>
+
+            {editError && (
+              <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg mb-4">{editError}</div>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Team Name *</label>
+                <input
+                  type="text"
+                  value={editTeamName}
+                  onChange={e => setEditTeamName(e.target.value)}
+                  className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  placeholder="e.g. Dev Team Alpha"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
+                <select
+                  value={editTeamDeptId}
+                  onChange={e => setEditTeamDeptId(e.target.value)}
+                  className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                  <option value="">— No Department —</option>
+                  {departments.map(d => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Team Lead (optional)</label>
+                <select
+                  value={editTeamLeadId}
+                  onChange={e => setEditTeamLeadId(e.target.value)}
+                  className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                  <option value="">— Unassigned —</option>
+                  {employees.map(emp => (
+                    <option key={emp.id} value={emp.id}>{emp.name} ({emp.role})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditingTeam(null)}
+                  className="flex-1 py-2.5 border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateTeam}
+                  disabled={editLoading}
+                  className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition-colors flex justify-center items-center gap-2 disabled:opacity-70"
+                >
+                  {editLoading ? <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></span> : <Edit2 size={15} />}
+                  {editLoading ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

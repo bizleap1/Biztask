@@ -10,6 +10,12 @@ const createTeamSchema = z.object({
   leadId: z.number().int().positive().optional().nullable(),
 });
 
+const updateTeamSchema = z.object({
+  name: z.string().min(2, 'Team name is required').optional(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  leadId: z.number().int().positive().optional().nullable(),
+});
+
 const addMemberSchema = z.object({
   userId: z.number().int().positive(),
   role: z.enum(['Lead', 'Member']).default('Member'),
@@ -201,6 +207,110 @@ export const removeTeamMember = async (req: AuthRequest, res: Response) => {
     res.json({ message: 'Team member removed successfully' });
   } catch (error) {
     console.error('Remove Team Member Error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const updateTeam = async (req: AuthRequest, res: Response) => {
+  try {
+    const teamId = Number(req.params.id);
+    if (isNaN(teamId)) return res.status(400).json({ message: 'Invalid team ID' });
+
+    const parsed = updateTeamSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid input' });
+    }
+
+    const existingTeam = await prisma.team.findFirst({
+      where: { id: teamId, organizationId: req.user!.organizationId },
+    });
+    if (!existingTeam) {
+      return res.status(404).json({ message: 'Team not found' });
+    }
+
+    const { name, departmentId, leadId } = parsed.data;
+    const nextName = typeof name === 'string' ? name.trim() : existingTeam.name;
+
+    if (nextName !== existingTeam.name) {
+      const duplicate = await prisma.team.findFirst({
+        where: { name: nextName, organizationId: req.user!.organizationId, id: { not: teamId } },
+        select: { id: true },
+      });
+      if (duplicate) {
+        return res.status(400).json({ message: 'A team with this name already exists' });
+      }
+    }
+
+    if (departmentId) {
+      const department = await prisma.department.findFirst({
+        where: { id: departmentId, organizationId: req.user!.organizationId },
+        select: { id: true },
+      });
+      if (!department) return res.status(400).json({ message: 'Department must belong to your organization' });
+    }
+
+    if (leadId) {
+      const lead = await prisma.user.findFirst({
+        where: { id: leadId, organizationId: req.user!.organizationId, isActive: true },
+        select: { id: true },
+      });
+      if (!lead) return res.status(400).json({ message: 'Team lead must belong to your organization' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const team = await tx.team.update({
+        where: { id: teamId },
+        data: {
+          name: nextName,
+          ...(departmentId !== undefined ? { departmentId } : {}),
+          ...(leadId !== undefined ? { leadId } : {}),
+        },
+        include: {
+          department: { select: { id: true, name: true } },
+          lead: { select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true, role: true } },
+          members: {
+            include: {
+              user: { select: { id: true, name: true, username: true, email: true, phone: true, whatsappNumber: true, role: true, designation: true, isActive: true } },
+            },
+          },
+        },
+      });
+
+      if (leadId) {
+        await tx.teamMembership.upsert({
+          where: { teamId_userId: { teamId, userId: leadId } },
+          update: { role: 'Lead' },
+          create: { teamId, userId: leadId, role: 'Lead' },
+        });
+      }
+
+      return team;
+    });
+
+    res.json(updated);
+  } catch (error) {
+    console.error('Update Team Error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const deleteTeam = async (req: AuthRequest, res: Response) => {
+  try {
+    const teamId = Number(req.params.id);
+    if (isNaN(teamId)) return res.status(400).json({ message: 'Invalid team ID' });
+
+    const existingTeam = await prisma.team.findFirst({
+      where: { id: teamId, organizationId: req.user!.organizationId },
+      select: { id: true },
+    });
+    if (!existingTeam) {
+      return res.status(404).json({ message: 'Team not found' });
+    }
+
+    await prisma.team.delete({ where: { id: teamId } });
+    res.json({ message: 'Team removed successfully' });
+  } catch (error) {
+    console.error('Delete Team Error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };
