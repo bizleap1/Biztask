@@ -230,6 +230,7 @@ describe('Attendance controller — SuperAdmin guard, Supabase selfies, and date
       expect(res.headers['Content-Type']).toContain('text/csv');
       expect(res.headers['Content-Disposition']).toContain('attendance-2026-12-10.csv');
       expect(res.body).toContain('Employee Name');
+      expect(res.body).toContain('="10-12-26"');
       expect(res.body).toContain('Isha Khatre');
       expect(res.body).not.toMatch(/selfie/i);
     }

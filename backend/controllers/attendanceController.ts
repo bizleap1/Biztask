@@ -16,6 +16,14 @@ const startOfIstDay = (value = new Date()) => {
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
 };
 const getIstDateKey = (value = new Date()) => startOfIstDay(value).toISOString().slice(0, 10);
+const formatIstExcelDate = (value?: Date | string | null): string => {
+  if (!value) return '';
+  const iso = getIstDateKey(new Date(value));
+  const [yyyy, mm, dd] = iso.split('-');
+  if (!yyyy || !mm || !dd) return '';
+  // Wrap as Excel text formula (`="DD-MM-YY"`) so Excel never turns dates into "########"
+  return `="${dd}-${mm}-${yyyy.slice(-2)}"`;
+};
 
 interface ResolvedSelfie {
   dbUrl: string;
@@ -448,24 +456,22 @@ export const exportAttendanceCsv = async (req: AuthRequest, res: Response) => {
     const lines = [
       headers.map(csvEscape).join(','),
       ...filteredRecords.map((rec) => {
-        const dateStr = rec.workDate ? getIstDateKey(new Date(rec.workDate)) : '';
+        const dateCell = rec.workDate ? formatIstExcelDate(rec.workDate) : '';
         return [
-          dateStr,
-          rec.user?.name || '',
-          rec.user?.username || '',
-          rec.user?.role || '',
-          rec.user?.department?.name || '',
-          rec.user?.designation || '',
-          formatIstTimeStr(rec.checkInAt),
-          formatIstTimeStr(rec.checkOutAt),
-          rec.status || '',
-          rec.networkStatus || '',
-          rec.checkInLocation || '',
-          rec.checkInIsp || '',
-          rec.checkInIp || '',
-        ]
-          .map(csvEscape)
-          .join(',');
+          dateCell,
+          csvEscape(rec.user?.name || ''),
+          csvEscape(rec.user?.username || ''),
+          csvEscape(rec.user?.role || ''),
+          csvEscape(rec.user?.department?.name || ''),
+          csvEscape(rec.user?.designation || ''),
+          csvEscape(formatIstTimeStr(rec.checkInAt)),
+          csvEscape(formatIstTimeStr(rec.checkOutAt)),
+          csvEscape(rec.status || ''),
+          csvEscape(rec.networkStatus || ''),
+          csvEscape(rec.checkInLocation || ''),
+          csvEscape(rec.checkInIsp || ''),
+          csvEscape(rec.checkInIp || ''),
+        ].join(',');
       }),
     ];
 
