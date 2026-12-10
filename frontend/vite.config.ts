@@ -9,10 +9,30 @@ import tailwindcss from '@tailwindcss/vite'
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 export default defineConfig(({ mode }) => {
-  const neonRealtimeUrl = loadEnv(mode, projectRoot, '').NEON_REALTIME_URL || process.env.NEON_REALTIME_URL || ''
+  const rootEnv = loadEnv(mode, projectRoot, '')
+  const localEnv = loadEnv(mode, process.cwd(), '')
+  const neonRealtimeUrl = rootEnv.NEON_REALTIME_URL || localEnv.NEON_REALTIME_URL || process.env.NEON_REALTIME_URL || ''
+  const rawApiUrl = localEnv.VITE_API_URL || rootEnv.VITE_API_URL || process.env.VITE_API_URL || ''
+  let apiOrigin = ''
+  try {
+    if (rawApiUrl) apiOrigin = new URL(rawApiUrl).origin
+  } catch {
+    apiOrigin = ''
+  }
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'inject-api-preconnect',
+        transformIndexHtml(html) {
+          if (!apiOrigin) return html
+          const tags = `\n    <link rel="dns-prefetch" href="${apiOrigin}" />\n    <link rel="preconnect" href="${apiOrigin}" crossorigin />`
+          return html.replace('</head>', `${tags}\n  </head>`)
+        },
+      },
+    ],
     define: {
       'import.meta.env.VITE_NEON_REALTIME_URL': JSON.stringify(neonRealtimeUrl),
     },

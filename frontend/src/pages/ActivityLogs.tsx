@@ -62,7 +62,7 @@ export default function ActivityLogs() {
             <Activity className="text-[var(--color-brand-black)]" /> Login Activity Logs
           </h1>
           <p className="text-gray-500 text-xs sm:text-sm mt-1">
-            Records only who logged in and the exact login date &amp; time (IST).
+            Records who logged in and when (IST). Shows active 1-month history (auto-flushed monthly).
           </p>
         </div>
 

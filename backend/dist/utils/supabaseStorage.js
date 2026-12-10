@@ -1,10 +1,15 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.resolveStoredFileUrl = exports.getSignedFileUrl = exports.parseSupabaseStorageRef = exports.uploadFileToSupabase = exports.getSupabaseStorageStatus = exports.getDefaultBucketName = void 0;
 const supabase_js_1 = require("@supabase/supabase-js");
+const node_cache_1 = __importDefault(require("node-cache"));
 const supabaseUrl = process.env.SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const defaultBucketName = process.env.SUPABASE_STORAGE_BUCKET || 'bizleap-proofs';
+const signedUrlCache = new node_cache_1.default({ stdTTL: 2700, checkperiod: 300, useClones: false });
 if (!supabaseUrl || !supabaseKey) {
     console.error('Missing Supabase credentials. File uploads will fail.');
 }
@@ -136,8 +141,14 @@ const resolveStoredFileUrl = async (value, expiresInSeconds = 3600) => {
         return value;
     if (!supabase)
         return value;
+    const cacheKey = `${parsed.bucket}:${parsed.path}`;
+    const cached = signedUrlCache.get(cacheKey);
+    if (cached)
+        return cached;
     try {
-        return await (0, exports.getSignedFileUrl)(parsed.path, expiresInSeconds, parsed.bucket);
+        const signed = await (0, exports.getSignedFileUrl)(parsed.path, expiresInSeconds, parsed.bucket);
+        signedUrlCache.set(cacheKey, signed);
+        return signed;
     }
     catch {
         return value;

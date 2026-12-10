@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardService } from '../../services/dashboardService';
-import { clearSystemData } from '../../services/api';
+import { clearApiGetCache, flushFrontendData } from '../../services/api';
 import { Users, FileText, CheckCircle, AlertTriangle, Filter, LayoutDashboard, Activity } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { taskService } from '../../services/taskService';
@@ -74,11 +74,15 @@ export default function AdminDashboard() {
 
   const fetchData = async (isRefresh = false) => {
     try {
+      if (isRefresh) {
+        clearApiGetCache();
+      }
       if (!data || !isRefresh) setLoading(true);
       else setRefreshing(true);
+      const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
       const [res, att, leaves] = await Promise.all([
         dashboardService.getAdminDashboard(filters),
-        attendanceService.getAttendance().catch(() => []),
+        attendanceService.getAttendance({ date: todayIst }).catch(() => []),
         attendanceService.getLeave().catch(() => [])
       ]);
       setData(res);
@@ -92,15 +96,24 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleClearData = async () => {
-    if (window.confirm("WARNING: This will permanently delete ALL tasks, reports, submissions, notifications, and activity logs. Users and departments will remain. Are you absolutely sure?")) {
+  const handleFlushFrontendData = async () => {
+    if (
+      window.confirm(
+        'Tip: Export Attendance CSV first if you want a permanent Excel backup.\n\nThis will flush Attendance records, Login Activity Logs, read Notifications, and frontend caches from view & DB (records older than 1 month also auto-flush automatically). Employees, Teams, Clients, Tasks & Settings remain safe. Continue?'
+      )
+    ) {
       try {
-        await clearSystemData();
-        alert("System data cleared successfully.");
-        fetchData(false);
+        const result = await flushFrontendData('all');
+        const d = result?.details;
+        alert(
+          d
+            ? `Frontend data flushed (${d.attendanceDeleted} attendance, ${d.logsDeleted} login logs, ${d.notificationsDeleted} notifications cleared).`
+            : 'Frontend data flushed successfully.'
+        );
+        await fetchData(true);
       } catch (error) {
-        console.error("Failed to clear data", error);
-        alert("Error clearing data. Please try again.");
+        console.error('Failed to flush frontend data', error);
+        alert('Error flushing frontend data. Please try again.');
       }
     }
   };
@@ -158,10 +171,10 @@ export default function AdminDashboard() {
             </button>
             <div className="hidden sm:block h-6 w-px bg-gray-200 self-center"></div>
             <button 
-              onClick={handleClearData} 
-              className="h-10 sm:h-auto sm:ml-2 bg-red-50 text-red-600 hover:bg-red-100 px-3 py-2 sm:py-1.5 rounded-lg sm:rounded text-xs sm:text-sm font-bold transition-colors text-center whitespace-nowrap"
+              onClick={handleFlushFrontendData} 
+              className="h-10 sm:h-auto sm:ml-2 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 px-3 py-2 sm:py-1.5 rounded-lg sm:rounded text-xs sm:text-sm font-bold transition-colors text-center whitespace-nowrap"
             >
-              Clear All Data
+              Flush Frontend Data
             </button>
           </div>
         </div>

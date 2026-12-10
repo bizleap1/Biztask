@@ -37,6 +37,11 @@ const getActivityLogs = async (req, res) => {
                 whereClause.createdAt.lte = end;
             }
         }
+        else {
+            // Automatically keep frontend login activity logs scoped to the active 30-day window
+            const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+            whereClause.createdAt = { gte: thirtyDaysAgo };
+        }
         const pageNumber = parseInt(page, 10);
         const limitNumber = parseInt(limit, 10);
         const skip = (pageNumber - 1) * limitNumber;

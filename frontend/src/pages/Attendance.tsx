@@ -417,9 +417,9 @@ export default function Attendance() {
           </h1>
           <p className="text-gray-500 text-sm mt-0.5">
             {isSuperAdmin
-              ? 'Day-wise employee attendance records, selfie & GPS/router verification, and leave approvals (IST).'
+              ? 'Day-wise active 30-day attendance records (auto-flushed monthly), GPS/router verification, and leave approvals. Export CSV anytime.'
               : privileged
-              ? 'Selfie check-in, automatic network/location verification, and leave approvals (IST).'
+              ? 'Selfie check-in, automatic network/location verification, and leave approvals (30-day active window).'
               : 'Mark daily attendance with selfie & GPS verification and submit leave requests (IST).'}
           </p>
         </div>

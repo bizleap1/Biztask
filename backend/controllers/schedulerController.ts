@@ -382,3 +382,20 @@ export async function runAllJobs(): Promise<JobResult[]> {
     return { job: names[i], processed: 0, skipped: 0, errors: 1 };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Job 5: Automatic 1-month retention flush (Attendance, Activity Logs, Read Notifs)
+// ---------------------------------------------------------------------------
+export async function runMonthlyRetentionFlushJob(): Promise<JobResult> {
+  const result: JobResult = { job: 'monthly_retention_flush', processed: 0, skipped: 0, errors: 0 };
+  try {
+    const { runAttendanceAndLogsFlush } = await import('./systemController');
+    const summary = await runAttendanceAndLogsFlush({ scope: '30d' });
+    result.processed = summary.attendanceDeleted + summary.logsDeleted + summary.notificationsDeleted;
+  } catch (err) {
+    console.error('[Scheduler] monthly_retention_flush error:', err);
+    result.errors++;
+  }
+  console.log(`[Scheduler] ${result.job}:`, result);
+  return result;
+}

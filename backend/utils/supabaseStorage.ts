@@ -1,8 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
+import NodeCache from 'node-cache';
 
 const supabaseUrl = process.env.SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const defaultBucketName = process.env.SUPABASE_STORAGE_BUCKET || 'bizleap-proofs';
+const signedUrlCache = new NodeCache({ stdTTL: 2700, checkperiod: 300, useClones: false });
 
 if (!supabaseUrl || !supabaseKey) {
   console.error('Missing Supabase credentials. File uploads will fail.');
@@ -159,8 +161,15 @@ export const resolveStoredFileUrl = async (value?: string | null, expiresInSecon
   const parsed = parseSupabaseStorageRef(value);
   if (!parsed) return value;
   if (!supabase) return value;
+
+  const cacheKey = `${parsed.bucket}:${parsed.path}`;
+  const cached = signedUrlCache.get<string>(cacheKey);
+  if (cached) return cached;
+
   try {
-    return await getSignedFileUrl(parsed.path, expiresInSeconds, parsed.bucket);
+    const signed = await getSignedFileUrl(parsed.path, expiresInSeconds, parsed.bucket);
+    signedUrlCache.set(cacheKey, signed);
+    return signed;
   } catch {
     return value;
   }

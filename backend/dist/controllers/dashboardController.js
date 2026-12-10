@@ -58,7 +58,7 @@ const getAdminDashboard = async (req, res) => {
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
         const tasksQuery = { where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter } };
-        const [departments, totalEmployees, activeEmployees, devDept, mediaDept, managementCount, totalDailyReports, todayReports, expectedSubmitters, reportsNeedingCorrection, reviewedReports, taskStatusCounts, overdueTasksCount, overdueTaskList, pendingReviewSubmissions, recentTaskSubmissions, recentDailyReports, realActivityLogs, employees, upcomingDeadlines, departmentWiseTaskStatsRaw, departmentWiseOverdueRaw, departmentWiseReportStatsRaw, departmentWiseReportTodayRaw, taskGroups, overdueGroups, reportGroups] = await Promise.all([
+        const [departments, totalEmployees, activeEmployees, devDept, mediaDept, managementCount, totalDailyReports, todayReports, expectedSubmitters, reportsNeedingCorrection, reviewedReports, taskStatusCounts, overdueTasksCount, overdueTaskList, pendingReviewSubmissions, recentTaskSubmissions, recentDailyReports, realActivityLogs, employees, upcomingDeadlines, departmentWiseTaskStatsRaw, departmentWiseOverdueRaw, departmentWiseReportStatsRaw, departmentWiseReportTodayRaw, taskGroups, overdueGroups, reportGroups, atRiskSetting, atRiskClientsRaw] = await Promise.all([
             prismaClient_1.default.department.findMany({ where: { organizationId: req.user.organizationId } }),
             prismaClient_1.default.user.count({ where: { organizationId, role: { not: 'SuperAdmin' }, ...deptFilter } }),
             prismaClient_1.default.user.count({ where: { organizationId, isActive: true, role: { not: 'SuperAdmin' }, ...deptFilter } }),
@@ -126,7 +126,30 @@ const getAdminDashboard = async (req, res) => {
             prismaClient_1.default.dailyReport.groupBy({ by: ['departmentId'], where: { isDeleted: false, ...reportOrgFilter, reportDate: { gte: today, lt: tomorrow } }, _count: { id: true } }),
             prismaClient_1.default.task.groupBy({ by: ['assignedToId', 'status'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter }, _count: { id: true } }),
             prismaClient_1.default.task.groupBy({ by: ['assignedToId'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
-            prismaClient_1.default.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportOrgFilter, ...reportDateFilter }, _count: { id: true } })
+            prismaClient_1.default.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportOrgFilter, ...reportDateFilter }, _count: { id: true } }),
+            prismaClient_1.default.setting.findUnique({ where: { key: 'client_at_risk_overdue_threshold' } }),
+            prismaClient_1.default.client.findMany({
+                where: { isActive: true, organizationId },
+                select: {
+                    id: true,
+                    name: true,
+                    status: true,
+                    tasks: {
+                        where: {
+                            isDeleted: false,
+                            status: { not: 'Approved' },
+                            deadline: { lt: new Date() }
+                        },
+                        select: {
+                            id: true,
+                            title: true,
+                            deadline: true,
+                            assignedTo: { select: { id: true, name: true } }
+                        },
+                        orderBy: { deadline: 'asc' }
+                    }
+                }
+            })
         ]);
         const totalTasks = taskStatusCounts.reduce((acc, curr) => acc + curr._count.id, 0);
         const pendingTasks = taskStatusCounts.find((s) => s.status === 'Pending')?._count.id || 0;
@@ -178,31 +201,6 @@ const getAdminDashboard = async (req, res) => {
                 score: (0, exports.calculatePerformanceScore)(empApprovedTasks, empOverdueTasks, empRejectedTasks, empTotalTasks, 100)
             };
         });
-        const [atRiskSetting, atRiskClientsRaw] = await Promise.all([
-            prismaClient_1.default.setting.findUnique({ where: { key: 'client_at_risk_overdue_threshold' } }),
-            prismaClient_1.default.client.findMany({
-                where: { isActive: true },
-                select: {
-                    id: true,
-                    name: true,
-                    status: true,
-                    tasks: {
-                        where: {
-                            isDeleted: false,
-                            status: { not: 'Approved' },
-                            deadline: { lt: new Date() }
-                        },
-                        select: {
-                            id: true,
-                            title: true,
-                            deadline: true,
-                            assignedTo: { select: { id: true, name: true } }
-                        },
-                        orderBy: { deadline: 'asc' }
-                    }
-                }
-            })
-        ]);
         const parsedThreshold = Number(atRiskSetting?.value);
         const atRiskThreshold = Number.isInteger(parsedThreshold) && parsedThreshold >= 1 ? parsedThreshold : 3;
         const atRiskClients = atRiskClientsRaw

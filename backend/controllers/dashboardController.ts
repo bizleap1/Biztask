@@ -110,7 +110,8 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
       employees, upcomingDeadlines,
       departmentWiseTaskStatsRaw, departmentWiseOverdueRaw,
       departmentWiseReportStatsRaw, departmentWiseReportTodayRaw,
-      taskGroups, overdueGroups, reportGroups
+      taskGroups, overdueGroups, reportGroups,
+      atRiskSetting, atRiskClientsRaw
     ] = await Promise.all([
       prisma.department.findMany({ where: { organizationId: req.user!.organizationId } }),
       prisma.user.count({ where: { organizationId, role: { not: 'SuperAdmin' }, ...deptFilter } }),
@@ -185,7 +186,30 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
 
       prisma.task.groupBy({ by: ['assignedToId', 'status'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter }, _count: { id: true } }),
       prisma.task.groupBy({ by: ['assignedToId'], where: { isDeleted: false, ...taskDeptFilter, ...createdAtFilter, deadline: { lt: new Date() }, status: { not: 'Approved' } }, _count: { id: true } }),
-      prisma.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportOrgFilter, ...reportDateFilter }, _count: { id: true } })
+      prisma.dailyReport.groupBy({ by: ['userId'], where: { isDeleted: false, ...reportOrgFilter, ...reportDateFilter }, _count: { id: true } }),
+      prisma.setting.findUnique({ where: { key: 'client_at_risk_overdue_threshold' } }),
+      prisma.client.findMany({
+        where: { isActive: true, organizationId },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          tasks: {
+            where: {
+              isDeleted: false,
+              status: { not: 'Approved' },
+              deadline: { lt: new Date() }
+            },
+            select: {
+              id: true,
+              title: true,
+              deadline: true,
+              assignedTo: { select: { id: true, name: true } }
+            },
+            orderBy: { deadline: 'asc' }
+          }
+        }
+      })
     ]);
 
     const totalTasks = taskStatusCounts.reduce((acc: number, curr: StatusCountGroup) => acc + curr._count.id, 0);
@@ -246,32 +270,6 @@ export const getAdminDashboard = async (req: AuthRequest, res: Response) => {
         score: calculatePerformanceScore(empApprovedTasks, empOverdueTasks, empRejectedTasks, empTotalTasks, 100)
       };
     });
-
-    const [atRiskSetting, atRiskClientsRaw] = await Promise.all([
-      prisma.setting.findUnique({ where: { key: 'client_at_risk_overdue_threshold' } }),
-      prisma.client.findMany({
-        where: { isActive: true },
-        select: {
-          id: true,
-          name: true,
-          status: true,
-          tasks: {
-            where: {
-              isDeleted: false,
-              status: { not: 'Approved' },
-              deadline: { lt: new Date() }
-            },
-            select: {
-              id: true,
-              title: true,
-              deadline: true,
-              assignedTo: { select: { id: true, name: true } }
-            },
-            orderBy: { deadline: 'asc' }
-          }
-        }
-      })
-    ]);
 
     const parsedThreshold = Number(atRiskSetting?.value);
     const atRiskThreshold = Number.isInteger(parsedThreshold) && parsedThreshold >= 1 ? parsedThreshold : 3;

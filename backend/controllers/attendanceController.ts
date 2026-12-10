@@ -335,6 +335,10 @@ const buildAttendanceWhereClause = (req: AuthRequest) => {
     where.workDate = {};
     if (req.query.startDate) where.workDate.gte = parseDateBoundary(String(req.query.startDate), false);
     if (req.query.endDate) where.workDate.lte = parseDateBoundary(String(req.query.endDate), true);
+  } else {
+    // Automatically scope default view to the active 30-day window (1-month retention)
+    const thirtyDaysAgo = startOfIstDay(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+    where.workDate = { gte: thirtyDaysAgo };
   }
 
   return where;

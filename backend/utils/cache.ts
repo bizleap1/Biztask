@@ -3,8 +3,8 @@ import NodeCache from 'node-cache';
 const isTestEnv = () => process.env.NODE_ENV === 'test';
 
 // Short-lived in-memory caches to eliminate redundant Neon PostgreSQL round-trips.
-const authUserCache = new NodeCache({ stdTTL: 30, checkperiod: 60, useClones: false });
-const dashboardCache = new NodeCache({ stdTTL: 20, checkperiod: 30, useClones: false });
+const authUserCache = new NodeCache({ stdTTL: 60, checkperiod: 90, useClones: false });
+const dashboardCache = new NodeCache({ stdTTL: 60, checkperiod: 90, useClones: false });
 
 export function getCachedAuthUser<T>(userId: number): T | undefined {
   if (isTestEnv()) return undefined;

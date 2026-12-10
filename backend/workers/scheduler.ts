@@ -13,7 +13,8 @@ import {
   runDailyReportReminderJob,
   runDeadlineCheckJob,
   runMeetingReminderJob,
-  runInvoiceOverdueJob
+  runInvoiceOverdueJob,
+  runMonthlyRetentionFlushJob
 } from '../controllers/schedulerController';
 
 export function startScheduler(): void {
@@ -44,6 +45,12 @@ export function startScheduler(): void {
   cron.schedule('0 9 * * *', async () => {
     console.log('[Scheduler] Running invoice overdue job (IST)...');
     await runInvoiceOverdueJob();
+  }, { timezone: 'Asia/Kolkata' });
+
+  // Auto-flush attendance & activity logs older than 1 month (30 days) — daily at 3:00 AM IST
+  cron.schedule('0 3 * * *', async () => {
+    console.log('[Scheduler] Running 1-month attendance & activity log flush (IST)...');
+    await runMonthlyRetentionFlushJob();
   }, { timezone: 'Asia/Kolkata' });
 
   console.log('[Scheduler] All cron jobs registered.');

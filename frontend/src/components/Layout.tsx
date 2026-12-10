@@ -4,6 +4,7 @@ import { Home, CheckSquare, FileText, Settings, LogOut, Users, Activity, Menu, X
 import Logo from './Logo';
 import { hasContentCalendarAccess, normalizeRole } from '../utils/roles';
 import { authService } from '../services/authService';
+import api, { clearApiGetCache } from '../services/api';
 
 const NotificationBell = lazy(() => import('./NotificationBell'));
 
@@ -57,6 +58,39 @@ export default function Layout() {
     };
   }, [requiresContactPrompt, userStr]);
 
+  useEffect(() => {
+    if (!userStr) return;
+    // Prefetch frequently visited route chunks in idle time so tab switching is instant
+    const timer = window.setTimeout(() => {
+      void import('../pages/Attendance');
+      void import('../pages/Settings');
+      void import('../pages/Reminders');
+      if (['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'].includes(role)) {
+        void import('../pages/Tasks');
+        void import('../pages/DailyReports');
+        void import('../pages/Teams');
+        void import('../pages/ActivityLogs');
+        void import('../pages/Employees');
+      } else if (role !== 'ClientUser') {
+        void import('../pages/MyTasks');
+        void import('../pages/MyDailyReports');
+        void import('../pages/AssignTask');
+      }
+    }, 350);
+
+    // Keep Render API container warm while a user actively has a visible portal tab open
+    const keepAlive = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void api.get('/ping').catch(() => {});
+      }
+    }, 4 * 60 * 1000);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(keepAlive);
+    };
+  }, [role, userStr]);
+
   if (!userStr) {
     return <Navigate to="/login" replace />;
   }
@@ -68,6 +102,7 @@ export default function Layout() {
     } catch (error) {
       console.error('Logout error', error);
     }
+    clearApiGetCache();
     sessionStorage.removeItem('user');
     navigate('/login');
   };
