@@ -3,7 +3,25 @@ import { meetingService } from '../services/meetingService';
 import { userService } from '../services/userService';
 import api from '../services/api';
 import { normalizeRole } from '../utils/roles';
-import { Calendar, Clock, MapPin, Plus, X, Users, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Calendar, Clock, MapPin, Plus, X, Users, AlertCircle, CheckCircle2, ExternalLink } from 'lucide-react';
+
+const getClickableMeetingUrl = (raw?: string | null): string | null => {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/.*)?$/i.test(trimmed)
+    ? `https://${trimmed}`
+    : null;
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+};
 
 export default function Meetings() {
   const user = JSON.parse(sessionStorage.getItem('user') || '{}');
@@ -206,12 +224,21 @@ export default function Meetings() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {meetings.map(meeting => (
-            <button
+          {meetings.map(meeting => {
+            const meetingUrl = getClickableMeetingUrl(meeting.locationLink);
+            return (
+            <div
               key={meeting.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => openMeeting(meeting)}
-              className="text-left bg-white p-5 rounded-xl border border-gray-100 hover:shadow-md transition"
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openMeeting(meeting);
+                }
+              }}
+              className="cursor-pointer text-left bg-white p-5 rounded-xl border border-gray-100 hover:shadow-md transition"
             >
               <div className="flex items-start justify-between gap-2">
                 <h2 className="font-bold text-gray-900">{meeting.title}</h2>
@@ -233,11 +260,30 @@ export default function Meetings() {
               <div className="mt-3 space-y-1 text-sm text-gray-600">
                 <p className="flex items-center gap-2"><Calendar size={15} />{new Date(meeting.startAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</p>
                 <p className="flex items-center gap-2"><Clock size={15} />{meeting.durationMinutes} minutes</p>
-                {meeting.locationLink && <p className="flex items-center gap-2 truncate"><MapPin size={15} />{meeting.locationLink}</p>}
+                {meeting.locationLink && (
+                  <p className="flex items-center gap-2 min-w-0">
+                    <MapPin size={15} className="shrink-0" />
+                    {meetingUrl ? (
+                      <a
+                        href={meetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={e => e.stopPropagation()}
+                        className="text-indigo-600 hover:text-indigo-800 hover:underline truncate inline-flex items-center gap-1 min-w-0"
+                      >
+                        <span className="truncate">{meeting.locationLink}</span>
+                        <ExternalLink size={12} className="shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="truncate">{meeting.locationLink}</span>
+                    )}
+                  </p>
+                )}
                 <p className="flex items-center gap-2"><Users size={15} />{meeting.attendees?.length || 0} attendee(s)</p>
               </div>
-            </button>
-          ))}
+            </div>
+            );
+          })}
         </div>
       )}
 
@@ -419,9 +465,27 @@ export default function Meetings() {
             {selected.agenda && (
               <p className="text-sm text-gray-700"><strong>Agenda:</strong> {selected.agenda}</p>
             )}
-            {selected.locationLink && (
-              <p className="text-sm text-gray-700"><strong>Location / Link:</strong> {selected.locationLink}</p>
-            )}
+            {selected.locationLink && (() => {
+              const meetingUrl = getClickableMeetingUrl(selected.locationLink);
+              return (
+                <p className="text-sm text-gray-700 break-words">
+                  <strong>Location / Link:</strong>{' '}
+                  {meetingUrl ? (
+                    <a
+                      href={meetingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-indigo-600 hover:text-indigo-800 underline inline-flex items-center gap-1 break-all"
+                    >
+                      <span>{selected.locationLink}</span>
+                      <ExternalLink size={13} className="shrink-0" />
+                    </a>
+                  ) : (
+                    selected.locationLink
+                  )}
+                </p>
+              );
+            })()}
 
             <div>
               <h3 className="font-bold text-sm text-gray-900 mb-2">Attendees</h3>
