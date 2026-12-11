@@ -155,30 +155,14 @@ export default function Login() {
 
       {/* Main Split Workspace Layout */}
       <div className="relative z-10 w-full max-w-5xl mx-auto my-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-        {/* Left Hero Column: Transparent BizLeap Logo + 2-Line Headline */}
+        {/* Left Hero Column: Original BizLeap Logo (transparent) + 2-Line Headline */}
         <div className="lg:col-span-6 text-center lg:text-left space-y-5">
-          {/* Transparent-background BizLeap Logo matching official brand mark */}
-          <div className="inline-flex items-center justify-center lg:justify-start gap-2 select-none" aria-label="BizLeap">
-            <svg className="h-9 sm:h-10 w-auto shrink-0" viewBox="0 0 60 44" fill="none" xmlns="http://www.w3.org/2000/svg">
-              {/* 4 ascending geometric growth bars */}
-              <polygon points="4,40 4,26 13,20 13,40" fill="#111111" />
-              <polygon points="16,40 16,18 25,22 25,40" fill="#111111" />
-              <polygon points="28,40 28,23 37,16 37,40" fill="#111111" />
-              <polygon points="40,40 40,14 49,8 49,40" fill="#111111" />
-              {/* Upward golden growth arrow */}
-              <path
-                d="M3 23L20.5 12L31 19L51.5 4.5"
-                stroke="#EAB308"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <polygon points="47,2 56,2 54,10.5" fill="#EAB308" />
-            </svg>
-            <div className="flex items-baseline tracking-[0.04em] text-[30px] sm:text-[34px] leading-none font-medium">
-              <span className="text-[#111111]">BIZ</span>
-              <span className="text-[#EAB308]">LEAP</span>
-            </div>
+          <div className="inline-flex items-center justify-center lg:justify-start">
+            <img
+              src="/bizleap-logo-light.png"
+              alt="BizLeap"
+              className="h-10 sm:h-11 w-auto object-contain select-none"
+            />
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-light text-[#111111] tracking-normal leading-[1.2]">
