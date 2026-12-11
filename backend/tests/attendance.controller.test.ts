@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getSupabaseStorageStatus: vi.fn(),
   lookupIpNetworkInfo: vi.fn(),
   evaluateOfficeVerification: vi.fn(),
+  leaveRequestCreate: vi.fn(),
 }));
 
 vi.mock('../prismaClient', () => ({
@@ -24,7 +25,7 @@ vi.mock('../prismaClient', () => ({
       findMany: mocks.settingFindMany,
     },
     leaveRequest: {
-      create: vi.fn(),
+      create: mocks.leaveRequestCreate,
       findMany: vi.fn(),
     },
   },
@@ -262,5 +263,35 @@ describe('Attendance controller — SuperAdmin guard, Supabase selfies, and date
     const monthCallWhere = mocks.attendanceFindMany.mock.calls[1][0].where;
     expect(monthCallWhere.workDate.gte).toEqual(new Date('2026-11-01T00:00:00.000Z'));
     expect(monthCallWhere.workDate.lte).toEqual(new Date('2026-11-30T23:59:59.999Z'));
+  });
+
+  it('allows non-admin staff (editors, SMM, employees, team leads) to submit WFH requests and blocks Admin/SuperAdmin', async () => {
+    mocks.leaveRequestCreate.mockImplementation(async ({ data }: any) => ({ id: 91, status: 'Pending', ...data }));
+
+    const adminRes = makeRes();
+    await requestLeave(
+      { user: { id: 2, role: 'Admin', organizationId: 1 }, body: { leaveType: 'WFH', startDate: '2026-12-12' } } as any,
+      adminRes
+    );
+    expect(adminRes.statusCode).toBe(403);
+
+    const empRes = makeRes();
+    await requestLeave(
+      {
+        user: { id: 15, role: 'Employee', designation: 'Video Editor', organizationId: 1, name: 'Prem' },
+        body: { leaveType: 'wfh', startDate: '2026-12-12', reason: 'Editing client reel remotely' },
+      } as any,
+      empRes
+    );
+    expect(empRes.statusCode).toBe(201);
+    expect(mocks.leaveRequestCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 15,
+          leaveType: 'WFH',
+          reason: 'Editing client reel remotely',
+        }),
+      })
+    );
   });
 });

@@ -3,6 +3,7 @@ import prisma from '../prismaClient';
 import { isEmployeeLevelRole, normalizeRole } from '../utils/rbac';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { invalidateDashboardCache } from '../utils/cache';
+import { createNotification } from '../utils/notificationUtils';
 import {
   getSupabaseStorageStatus,
   resolveStoredFileUrl,
@@ -588,24 +589,72 @@ export const importAttendance = async (req: AuthRequest, res: Response) => {
   }
 };
 
+const ALLOWED_LEAVE_TYPES = ['Casual', 'Sick', 'Earned', 'Unpaid', 'WFH'] as const;
+
+const normalizeLeaveType = (raw?: unknown): string => {
+  if (typeof raw !== 'string') return 'Casual';
+  const cleaned = raw.trim();
+  if (!cleaned) return 'Casual';
+  const lower = cleaned.toLowerCase();
+  if (lower === 'wfh' || lower === 'work from home' || lower === 'work-from-home') return 'WFH';
+  const matched = ALLOWED_LEAVE_TYPES.find((t) => t.toLowerCase() === lower);
+  return matched || 'Casual';
+};
+
 export const requestLeave = async (req: AuthRequest, res: Response) => {
   try {
-    if (normalizeRole(req.user!.role) === 'SuperAdmin') {
-      return res.status(403).json({ message: 'SuperAdmin portal is for attendance records and approvals only.' });
+    const actorRole = normalizeRole(req.user!.role);
+    if (['SuperAdmin', 'Admin'].includes(actorRole)) {
+      return res.status(403).json({ message: 'Admins and SuperAdmins only review Leave and WFH requests.' });
     }
-    if (!req.body.startDate || !req.body.endDate) return res.status(400).json({ message: 'Start and end dates are required' });
-    const startDate = new Date(req.body.startDate);
-    const endDate = new Date(req.body.endDate);
+    const rawStart = req.body.startDate;
+    const rawEnd = req.body.endDate || req.body.startDate;
+    if (!rawStart || !rawEnd) return res.status(400).json({ message: 'Start and end dates are required' });
+    const startDate = new Date(rawStart);
+    const endDate = new Date(rawEnd);
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
-      return res.status(400).json({ message: 'Invalid leave date range' });
+      return res.status(400).json({ message: 'Invalid leave/WFH date range' });
     }
+    const leaveType = normalizeLeaveType(req.body.leaveType);
+    const reason = typeof req.body.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : null;
     const leave = await prisma.leaveRequest.create({
-      data: { userId: req.user!.id, leaveType: req.body.leaveType || 'Casual', startDate, endDate, reason: req.body.reason || null }
+      data: { userId: req.user!.id, leaveType, startDate, endDate, reason }
     });
+    invalidateDashboardCache(req.user!.organizationId);
+
+    // Notify Admins/SuperAdmins in-app (non-blocking)
+    if (typeof (prisma as any).user?.findMany === 'function') {
+      prisma.user
+        .findMany({
+          where: {
+            organizationId: req.user!.organizationId,
+            isActive: true,
+            role: { in: ['SuperAdmin', 'Admin'] },
+            id: { not: req.user!.id },
+          },
+          select: { id: true },
+        })
+        .then((reviewers) =>
+          Promise.all(
+            reviewers.map((r) =>
+              createNotification({
+                userId: r.id,
+                title: leaveType === 'WFH' ? 'New WFH Request' : 'New Leave Request',
+                message: `${req.user?.name || 'An employee'} requested ${leaveType === 'WFH' ? 'Work From Home (WFH)' : `${leaveType} Leave`} (${getIstDateKey(startDate)} to ${getIstDateKey(endDate)}).`,
+                type: leaveType === 'WFH' ? 'wfh_request' : 'leave_request',
+                entityType: 'leave',
+                entityId: leave.id,
+              })
+            )
+          )
+        )
+        .catch(() => {});
+    }
+
     res.status(201).json(leave);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Error requesting leave' });
+    res.status(500).json({ message: 'Error submitting request' });
   }
 };
 
@@ -627,7 +676,7 @@ export const getLeaveRequests = async (req: AuthRequest, res: Response) => {
     res.json(requests);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Error loading leave requests' });
+    res.status(500).json({ message: 'Error loading leave and WFH requests' });
   }
 };
 
@@ -638,15 +687,28 @@ export const decideLeave = async (req: AuthRequest, res: Response) => {
     const existing = await prisma.leaveRequest.findFirst({
       where: { id, user: { organizationId: req.user!.organizationId } }
     });
-    if (!existing) return res.status(404).json({ message: 'Leave request not found' });
-    if (existing.status !== 'Pending') return res.status(409).json({ message: 'Leave request already decided' });
+    if (!existing) return res.status(404).json({ message: 'Request not found' });
+    if (existing.status !== 'Pending') return res.status(409).json({ message: 'Request already decided' });
     const leave = await prisma.leaveRequest.update({
       where: { id },
       data: { status: req.body.status, approverId: req.user!.id }
     });
+    invalidateDashboardCache(req.user!.organizationId);
+
+    if (existing.userId) {
+      void createNotification({
+        userId: existing.userId,
+        title: existing.leaveType === 'WFH' ? `WFH Request ${req.body.status}` : `Leave Request ${req.body.status}`,
+        message: `Your ${existing.leaveType === 'WFH' ? 'Work From Home (WFH)' : `${existing.leaveType} Leave`} request (${getIstDateKey(existing.startDate)}) was ${req.body.status.toLowerCase()}.`,
+        type: existing.leaveType === 'WFH' ? 'wfh_decision' : 'leave_decision',
+        entityType: 'leave',
+        entityId: leave.id,
+      });
+    }
+
     res.json(leave);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Error deciding leave request' });
+    res.status(500).json({ message: 'Error deciding request' });
   }
 };

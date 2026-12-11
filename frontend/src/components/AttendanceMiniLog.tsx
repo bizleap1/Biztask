@@ -248,8 +248,10 @@ export default function AttendanceMiniLog({
             {selectedInfo.checkOutAt ? ` · Out: ${formatIstTime(selectedInfo.checkOutAt)}` : ' · Checked In'}
           </span>
         ) : selectedInfo?.status === 'Leave' ? (
-          <span className="text-amber-700 font-medium">
-            Approved Leave ({selectedInfo.leaveType || 'Leave'})
+          <span className={selectedInfo.leaveType === 'WFH' ? 'text-sky-700 font-medium' : 'text-amber-700 font-medium'}>
+            {selectedInfo.leaveType === 'WFH'
+              ? 'Approved WFH'
+              : `Approved Leave (${selectedInfo.leaveType || 'Leave'})`}
           </span>
         ) : selectedCell?.isSunday ? (
           <span className="text-gray-500">Sunday (Weekly Off)</span>

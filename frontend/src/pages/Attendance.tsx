@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Search,
   Database,
+  Home,
   X
 } from 'lucide-react';
 import { attendanceService } from '../services/attendanceService';
@@ -85,9 +86,11 @@ export default function Attendance() {
   const [miniLogMap, setMiniLogMap] = useState<MiniLogMap>(() => readMiniLog(currentUser.id));
   const normalizedRole = normalizeRole(currentUser.role || '');
   const isSuperAdmin = normalizedRole === 'SuperAdmin';
+  const canSubmitLeaveOrWfh = !['SuperAdmin', 'Admin'].includes(normalizedRole);
   const canExportCsv = ['SuperAdmin', 'Admin'].includes(normalizedRole);
   const privileged = ['SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'].includes(normalizedRole);
   const canManageOffice = ['SuperAdmin', 'Admin', 'OperationsManager'].includes(normalizedRole);
+  const isWfhSelected = leaveForm.leaveType === 'WFH';
 
   useEffect(() => {
     const paramView = searchParams.get('view');
@@ -249,18 +252,35 @@ export default function Attendance() {
 
   const handleRequestLeave = async () => {
     setMessage(null);
-    if (!leaveForm.startDate || !leaveForm.endDate) {
-      setMessage({ type: 'error', text: 'Please select both start and end dates for your leave request.' });
+    const effectiveEndDate = leaveForm.endDate || (isWfhSelected ? leaveForm.startDate : '');
+    if (!leaveForm.startDate || !effectiveEndDate) {
+      setMessage({
+        type: 'error',
+        text: isWfhSelected
+          ? 'Please select start and end dates for your WFH request.'
+          : 'Please select both start and end dates for your leave request.',
+      });
       return;
     }
     setBusyAction('leave');
     try {
-      await attendanceService.requestLeave(leaveForm);
-      setLeaveForm({ startDate: '', endDate: '', leaveType: 'Casual', reason: '' });
-      setMessage({ type: 'success', text: 'Leave request submitted.' });
+      await attendanceService.requestLeave({ ...leaveForm, endDate: effectiveEndDate });
+      setLeaveForm(prev => ({
+        startDate: '',
+        endDate: '',
+        leaveType: prev.leaveType === 'WFH' ? 'WFH' : 'Casual',
+        reason: '',
+      }));
+      setMessage({
+        type: 'success',
+        text: isWfhSelected ? 'Work From Home (WFH) request submitted.' : 'Leave request submitted.',
+      });
       await load();
     } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Unable to submit leave request.' });
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Unable to submit request.',
+      });
     } finally {
       setBusyAction(null);
     }
@@ -269,11 +289,13 @@ export default function Attendance() {
   const handleLeaveDecision = async (id: number, status: 'Approved' | 'Rejected') => {
     setMessage(null);
     try {
+      const target = leaves.find(l => l.id === id);
       await attendanceService.decideLeave(id, status);
-      setMessage({ type: 'success', text: `Leave request ${status.toLowerCase()}.` });
+      const label = target?.leaveType === 'WFH' ? 'WFH request' : 'Leave request';
+      setMessage({ type: 'success', text: `${label} ${status.toLowerCase()}.` });
       await load();
     } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to update leave request.' });
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to update request.' });
     }
   };
 
@@ -522,7 +544,7 @@ export default function Attendance() {
             <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">{todayCheckedOutCount}</p>
           </div>
           <div className="col-span-2 sm:col-span-1 bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-sm">
-            <p className="text-[11px] sm:text-xs font-medium text-gray-500 truncate">Pending Leave Approvals</p>
+            <p className="text-[11px] sm:text-xs font-medium text-gray-500 truncate">Pending Leave / WFH</p>
             <p className="text-xl sm:text-2xl font-bold text-amber-600 mt-1">{pendingLeavesCount}</p>
           </div>
         </div>
@@ -719,13 +741,10 @@ export default function Attendance() {
         <div className="bg-white border border-gray-100 rounded-xl p-4 sm:p-5 shadow-sm space-y-3 h-fit">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-bold text-gray-900">
-              {isSuperAdmin ? 'Leave Approvals' : 'Leave Requests'}
+              {canSubmitLeaveOrWfh ? 'Leave & WFH Requests' : 'Leave & WFH Approvals'}
             </h2>
-            {!isSuperAdmin && (
-        <AttendanceMiniLog userId={currentUser.id} logMapOverride={miniLogMap} />
-      )}
 
-      {privileged && (
+            {privileged && (
               <div className="inline-flex rounded-lg border border-gray-200 p-0.5 text-[11px]">
                 <button
                   type="button"
@@ -757,8 +776,45 @@ export default function Attendance() {
             />
           )}
 
-          {!isSuperAdmin && (
-            <>
+          {canSubmitLeaveOrWfh && (
+            <div className="space-y-2.5">
+              {/* Quick Mode Switcher: Leave vs Work From Home (WFH) */}
+              <div className="grid grid-cols-2 rounded-lg border border-gray-200 bg-gray-50 p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLeaveForm(prev => ({
+                      ...prev,
+                      leaveType: prev.leaveType === 'WFH' ? 'Casual' : prev.leaveType,
+                    }))
+                  }
+                  className={`py-1.5 px-2.5 rounded-md text-xs font-semibold transition ${
+                    !isWfhSelected
+                      ? 'bg-white text-gray-900 shadow-xs border border-gray-200/80'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  Leave Request
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeaveForm(prev => ({ ...prev, leaveType: 'WFH' }))}
+                  className={`py-1.5 px-2.5 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition ${
+                    isWfhSelected
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <Home size={13} /> WFH Request
+                </button>
+              </div>
+
+              {isWfhSelected && (
+                <div className="px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 text-[11px] text-sky-900">
+                  Requesting <strong>Work From Home (WFH)</strong> — select date(s) and mention your tasks/plan for approval.
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs text-gray-500 mb-1">Start Date</label>
@@ -766,7 +822,14 @@ export default function Attendance() {
                     type="date"
                     className="w-full border border-gray-300 p-2 rounded-lg text-sm"
                     value={leaveForm.startDate}
-                    onChange={e => setLeaveForm({ ...leaveForm, startDate: e.target.value })}
+                    onChange={e => {
+                      const nextStart = e.target.value;
+                      setLeaveForm(prev => ({
+                        ...prev,
+                        startDate: nextStart,
+                        endDate: !prev.endDate || prev.endDate < nextStart ? nextStart : prev.endDate,
+                      }));
+                    }}
                   />
                 </div>
                 <div>
@@ -775,24 +838,28 @@ export default function Attendance() {
                     type="date"
                     className="w-full border border-gray-300 p-2 rounded-lg text-sm"
                     value={leaveForm.endDate}
+                    min={leaveForm.startDate || undefined}
                     onChange={e => setLeaveForm({ ...leaveForm, endDate: e.target.value })}
                   />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-2">
-                <select
-                  className="w-full border border-gray-300 p-2 rounded-lg text-sm bg-white"
-                  value={leaveForm.leaveType}
-                  onChange={e => setLeaveForm({ ...leaveForm, leaveType: e.target.value })}
-                >
-                  <option value="Casual">Casual Leave</option>
-                  <option value="Sick">Sick Leave</option>
-                  <option value="Earned">Earned Leave</option>
-                  <option value="Unpaid">Unpaid Leave</option>
-                </select>
+                {!isWfhSelected && (
+                  <select
+                    className="w-full border border-gray-300 p-2 rounded-lg text-sm bg-white"
+                    value={leaveForm.leaveType}
+                    onChange={e => setLeaveForm({ ...leaveForm, leaveType: e.target.value })}
+                  >
+                    <option value="Casual">Casual Leave</option>
+                    <option value="Sick">Sick Leave</option>
+                    <option value="Earned">Earned Leave</option>
+                    <option value="Unpaid">Unpaid Leave</option>
+                    <option value="WFH">Work From Home (WFH)</option>
+                  </select>
+                )}
                 <input
-                  placeholder="Reason"
-                  className="sm:col-span-2 border border-gray-300 p-2 rounded-lg text-sm"
+                  placeholder={isWfhSelected ? 'WFH reason / tasks planned' : 'Reason'}
+                  className={`${isWfhSelected ? 'sm:col-span-3' : 'sm:col-span-2'} border border-gray-300 p-2 rounded-lg text-sm`}
                   value={leaveForm.reason}
                   onChange={e => setLeaveForm({ ...leaveForm, reason: e.target.value })}
                 />
@@ -801,28 +868,50 @@ export default function Attendance() {
                 type="button"
                 disabled={busyAction !== null}
                 onClick={handleRequestLeave}
-                className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium w-full"
+                className={`${
+                  isWfhSelected
+                    ? 'bg-sky-600 hover:bg-sky-700'
+                    : 'bg-indigo-600 hover:bg-indigo-700'
+                } disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium w-full inline-flex items-center justify-center gap-1.5`}
               >
-                {busyAction === 'leave' ? 'Submitting...' : 'Request Leave'}
+                {isWfhSelected && <Home size={15} />}
+                {busyAction === 'leave'
+                  ? 'Submitting...'
+                  : isWfhSelected
+                  ? 'Request WFH'
+                  : 'Request Leave'}
               </button>
-            </>
+            </div>
           )}
 
           <div className="divide-y divide-gray-100 max-h-[460px] overflow-y-auto pt-1">
             {visibleLeaves.length === 0 ? (
-              <p className="text-sm text-gray-500 py-4 text-center">No leave requests.</p>
+              <p className="text-sm text-gray-500 py-4 text-center">No leave or WFH requests.</p>
             ) : (
-              visibleLeaves.map(l => (
-                <div key={l.id} className="py-2.5 text-sm flex items-center justify-between gap-2">
-                  <div>
-                    <p className="font-medium text-gray-900">
-                      {l.user?.name || 'Employee'}: {l.leaveType}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {new Date(l.startDate).toLocaleDateString('en-IN')} – {new Date(l.endDate).toLocaleDateString('en-IN')}
-                      {l.reason ? ` · ${l.reason}` : ''}
-                    </p>
-                  </div>
+              visibleLeaves.map(l => {
+                const isWfhItem = l.leaveType === 'WFH';
+                return (
+                  <div key={l.id} className="py-2.5 text-sm flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-medium text-gray-900">
+                          {l.user?.name || 'Employee'}
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            isWfhItem
+                              ? 'bg-sky-100 text-sky-800 border border-sky-200'
+                              : 'bg-gray-100 text-gray-700'
+                          }`}
+                        >
+                          {isWfhItem ? 'WFH' : l.leaveType}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {new Date(l.startDate).toLocaleDateString('en-IN')} – {new Date(l.endDate).toLocaleDateString('en-IN')}
+                        {l.reason ? ` · ${l.reason}` : ''}
+                      </p>
+                    </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span
                       className={`px-2 py-0.5 rounded-full text-xs font-medium ${
@@ -855,7 +944,8 @@ export default function Attendance() {
                     )}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

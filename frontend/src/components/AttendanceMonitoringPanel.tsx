@@ -198,7 +198,7 @@ export default function AttendanceMonitoringPanel({
           className="col-span-2 sm:col-span-1 p-3.5 sm:p-4 rounded-lg bg-amber-50 border border-amber-100 hover:border-amber-300 hover:shadow-sm transition text-left cursor-pointer"
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] sm:text-xs font-medium text-amber-700">Pending Leave Requests</p>
+            <p className="text-[11px] sm:text-xs font-medium text-amber-700">Pending Leave / WFH</p>
             <span className="text-[10px] font-semibold text-amber-700/80">View →</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold text-amber-900 mt-1">{loading ? '…' : pendingLeaves.length}</p>
@@ -342,7 +342,7 @@ export default function AttendanceMonitoringPanel({
                     ? `Checked In Today (${todaysAttendance.length})`
                     : activeDialog === 'checkedOut'
                     ? `Checked Out Today (${checkedOutList.length})`
-                    : `Pending Leave Requests (${pendingLeaves.length})`}
+                    : `Pending Leave & WFH Requests (${pendingLeaves.length})`}
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
                   {activeDialog === 'pendingLeaves'
@@ -363,7 +363,7 @@ export default function AttendanceMonitoringPanel({
             <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-2.5">
               {activeDialog === 'pendingLeaves' ? (
                 pendingLeaves.length === 0 ? (
-                  <p className="text-sm text-gray-500 text-center py-8">No pending leave requests.</p>
+                  <p className="text-sm text-gray-500 text-center py-8">No pending leave or WFH requests.</p>
                 ) : (
                   pendingLeaves.map((leave: any) => (
                     <div
@@ -380,8 +380,14 @@ export default function AttendanceMonitoringPanel({
                               {leave.user?.designation || leave.user?.role}
                             </span>
                           )}
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
-                            {leave.leaveType || 'Leave'}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              leave.leaveType === 'WFH'
+                                ? 'bg-sky-100 text-sky-800 border border-sky-200'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {leave.leaveType === 'WFH' ? 'WFH (Work From Home)' : leave.leaveType || 'Leave'}
                           </span>
                         </div>
                         <p className="text-xs font-medium text-gray-700">
