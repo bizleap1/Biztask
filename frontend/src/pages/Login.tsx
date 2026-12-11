@@ -247,7 +247,7 @@ export default function Login() {
                   </p>
                 )}
 
-                <div className="flex justify-end mt-2.5">
+                <div className="flex justify-start mt-2.5">
                   <button
                     type="button"
                     onClick={() => setShowForgotModal(true)}
