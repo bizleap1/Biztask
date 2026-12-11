@@ -108,6 +108,8 @@ export default function NotionTasksWorkspace({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [editingDueTaskId, setEditingDueTaskId] = useState<number | null>(null);
   const [editingDueValue, setEditingDueValue] = useState('');
+  const [editingDescTaskId, setEditingDescTaskId] = useState<number | null>(null);
+  const [editingDescValue, setEditingDescValue] = useState('');
 
   // Inline "+ New task" row state (keyed by groupKey or 'all')
   const [inlineAddGroup, setInlineAddGroup] = useState<string | null>(null);
@@ -115,6 +117,7 @@ export default function NotionTasksWorkspace({
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [inlineDraft, setInlineDraft] = useState({
     title: '',
+    description: '',
     departmentId: '',
     projectId: '',
     category: '',
@@ -329,6 +332,7 @@ export default function NotionTasksWorkspace({
     setInlineError(null);
     setInlineDraft({
       title: '',
+      description: '',
       departmentId: String(fallbackDept),
       projectId: defaultProjectId ? String(defaultProjectId) : '',
       category: cats[0] || 'Other',
@@ -361,7 +365,7 @@ export default function NotionTasksWorkspace({
     try {
       await taskService.createTask({
         title: inlineDraft.title.trim(),
-        description: inlineDraft.title.trim(),
+        description: inlineDraft.description.trim() || inlineDraft.title.trim(),
         departmentId: Number(inlineDraft.departmentId),
         projectId: inlineDraft.projectId ? Number(inlineDraft.projectId) : undefined,
         category: inlineDraft.category || 'Other',
@@ -377,6 +381,14 @@ export default function NotionTasksWorkspace({
     } finally {
       setInlineCreating(false);
     }
+  };
+
+  const saveInlineDescription = async (task: any) => {
+    const trimmed = editingDescValue.trim();
+    const nextDescription = trimmed || task.title;
+    setEditingDescTaskId(null);
+    if (nextDescription === (task.description || '').trim()) return;
+    await handleInlineFieldUpdate(task, { description: nextDescription });
   };
 
   const handleBulkDelete = async () => {
@@ -478,6 +490,20 @@ export default function NotionTasksWorkspace({
               }}
               placeholder="Type task name..."
               className="w-full px-2 py-1 text-xs font-medium rounded border border-indigo-300 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+            <textarea
+              rows={2}
+              value={inlineDraft.description}
+              onChange={(e) => setInlineDraft((p) => ({ ...p, description: e.target.value }))}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  void submitInlineCreate();
+                }
+                if (e.key === 'Escape') setInlineAddGroup(null);
+              }}
+              placeholder="Task details / key points (optional)..."
+              className="w-full mt-1.5 px-2 py-1 text-[11px] leading-snug rounded border border-gray-200 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-y"
             />
             <div className="flex items-center gap-1 mt-1">
               <select
@@ -611,6 +637,13 @@ export default function NotionTasksWorkspace({
           onChange={(e) => setInlineDraft((p) => ({ ...p, title: e.target.value }))}
           placeholder="Task name *"
           className="w-full px-3 py-2 text-xs rounded-lg border border-indigo-200 bg-white"
+        />
+        <textarea
+          rows={2}
+          value={inlineDraft.description}
+          onChange={(e) => setInlineDraft((p) => ({ ...p, description: e.target.value }))}
+          placeholder="Task details / key points (optional)..."
+          className="w-full px-3 py-2 text-xs rounded-lg border border-indigo-200 bg-white resize-y"
         />
         <div className="grid grid-cols-2 gap-2">
           <select
@@ -776,7 +809,7 @@ export default function NotionTasksWorkspace({
                     </td>
 
                     {/* Task Name */}
-                    <td className="px-3 py-2.5 border-r border-gray-200/60">
+                    <td className="px-3 py-2.5 border-r border-gray-200/60 max-w-[320px]">
                       <button
                         type="button"
                         onClick={() => navigate(`/tasks/${t.id}`)}
@@ -787,6 +820,74 @@ export default function NotionTasksWorkspace({
                           {t.title}
                         </span>
                       </button>
+
+                      {editingDescTaskId === t.id ? (
+                        <div className="pl-5 mt-1.5 space-y-1">
+                          <textarea
+                            autoFocus
+                            rows={2}
+                            value={editingDescValue}
+                            onChange={(e) => setEditingDescValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                e.preventDefault();
+                                void saveInlineDescription(t);
+                              }
+                              if (e.key === 'Escape') setEditingDescTaskId(null);
+                            }}
+                            placeholder="Add task details or key points..."
+                            className="w-full px-2 py-1 text-[11px] leading-snug rounded border border-indigo-300 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void saveInlineDescription(t)}
+                              className="px-2 py-0.5 text-[11px] font-medium rounded bg-indigo-600 text-white hover:bg-indigo-700"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingDescTaskId(null)}
+                              className="px-2 py-0.5 text-[11px] rounded text-gray-600 hover:bg-gray-100"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : t.description && t.description.trim() !== t.title.trim() ? (
+                        <div className="pl-5 mt-0.5">
+                          {editable ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDescTaskId(t.id);
+                                setEditingDescValue(t.description || '');
+                              }}
+                              title="Click to edit task details / key points"
+                              className="text-left text-[11px] text-gray-500 hover:text-gray-800 line-clamp-2 whitespace-pre-line"
+                            >
+                              {t.description}
+                            </button>
+                          ) : (
+                            <p className="text-[11px] text-gray-500 line-clamp-2 whitespace-pre-line">{t.description}</p>
+                          )}
+                        </div>
+                      ) : editable ? (
+                        <div className="pl-5 mt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDescTaskId(t.id);
+                              setEditingDescValue('');
+                            }}
+                            className="text-[11px] text-gray-400 hover:text-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            + Add details / key points
+                          </button>
+                        </div>
+                      ) : null}
+
                       {(t.client?.name || t.clientName) && (
                         <div className="text-[11px] text-gray-400 pl-5 mt-0.5">
                           Client: {t.client?.name || t.clientName}
@@ -1007,6 +1108,9 @@ export default function NotionTasksWorkspace({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-sm text-gray-900 leading-snug">{t.title}</p>
+                    {t.description && t.description.trim() !== t.title.trim() && (
+                      <p className="text-xs text-gray-600 mt-1 line-clamp-2 whitespace-pre-line">{t.description}</p>
+                    )}
                     <p className="text-[11px] text-gray-500 mt-0.5">
                       {t.department?.name} · {t.category}
                     </p>
@@ -1052,29 +1156,32 @@ export default function NotionTasksWorkspace({
 
   return (
     <div className="space-y-5">
-      {/* Notion Workspace Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div className="space-y-1.5">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">{title}</h1>
-          <ul className="text-xs sm:text-sm text-gray-500 space-y-0.5 list-disc list-inside">
-            <li>
-              <strong className="font-medium text-gray-700 underline decoration-gray-300 underline-offset-2">
-                Groups &amp; Projects:
-              </strong>{' '}
-              {subtitle || 'Overview of tasks organized by project or department.'}
-            </li>
-            <li>
-              <strong className="font-medium text-gray-700 underline decoration-gray-300 underline-offset-2">
-                Tasks:
-              </strong>{' '}
-              Inline grid to assign, update priority/due dates, and track progress in one place.
-            </li>
-          </ul>
-          {realtimeStatusText && (
-            <p className="text-[11px] text-gray-400" role="status">
-              {realtimeStatusText}
-            </p>
-          )}
+      {/* Clean Notion Workspace Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">{title}</h1>
+            {realtimeStatusText && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-medium"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    realtimeStatusText.includes('Connected')
+                      ? 'bg-emerald-500'
+                      : realtimeStatusText.includes('Connecting')
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-gray-400'
+                  }`}
+                />
+                {realtimeStatusText.replace('Task live updates: ', 'Live: ')}
+              </span>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-gray-500 mt-1">
+            {subtitle || 'Manage tasks, assignees, deadlines, and progress in one structured view.'}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1095,55 +1202,47 @@ export default function NotionTasksWorkspace({
         </div>
       </div>
 
-      {/* Notion View Tabs + Filter Bar */}
-      <div className="border-b border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-2">
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
-          {([
-            ['grouped', 'By project / dept', Layers],
-            ['board', 'Board', Columns3],
-            ['all', 'All', Table2],
-            ['load', 'Load per person', Users],
-          ] as const).map(([key, label, Icon]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setViewMode(key)}
-              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition ${
-                viewMode === key
-                  ? 'bg-gray-100 text-gray-900 font-semibold'
-                  : 'text-gray-500 hover:bg-gray-50 hover:text-gray-800'
-              }`}
-            >
-              <Icon size={14} /> {label}
-            </button>
-          ))}
+      {/* Notion View Tabs (Clean full-width underlined tab strip) */}
+      <div className="border-b border-gray-200 flex items-center gap-1 sm:gap-2 overflow-x-auto">
+        {([
+          ['grouped', 'By Project / Dept', Layers],
+          ['board', 'Board', Columns3],
+          ['all', 'All Tasks', Table2],
+          ['load', 'Load per Person', Users],
+        ] as const).map(([key, label, Icon]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setViewMode(key)}
+            className={`px-3 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 -mb-px transition ${
+              viewMode === key
+                ? 'border-gray-900 text-gray-900 font-semibold'
+                : 'border-transparent text-gray-500 hover:text-gray-800 font-medium'
+            }`}
+          >
+            <Icon size={14} className="shrink-0" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Aligned Filter & Search Strip (Own dedicated clean row — zero edge clipping) */}
+      <div className="bg-white border border-gray-200/90 rounded-xl p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center gap-2 shadow-2xs">
+        <div className="relative flex-1 min-w-0">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search tasks, assignees, tags, or clients..."
+            className="w-full h-9 pl-8 pr-3 text-xs sm:text-sm border border-gray-200 rounded-lg bg-gray-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gray-200"
+          />
         </div>
 
-        {/* Compact Filter Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          {selectedIds.length > 0 && allowBulkDelete && (
-            <button
-              type="button"
-              onClick={() => void handleBulkDelete()}
-              className="h-8 px-2.5 rounded-lg bg-red-50 text-red-600 border border-red-200 text-xs font-semibold inline-flex items-center gap-1"
-            >
-              <Trash2 size={13} /> Delete ({selectedIds.length})
-            </button>
-          )}
-          <div className="relative flex-1 sm:flex-initial sm:w-48">
-            <Search size={14} className="absolute left-2.5 top-2 text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter tasks..."
-              className="w-full h-8 pl-8 pr-2.5 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-300"
-            />
-          </div>
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-8 px-2 text-xs border border-gray-200 rounded-lg bg-white text-gray-700"
+            className="h-9 px-2.5 text-xs sm:text-sm border border-gray-200 rounded-lg bg-white text-gray-700 sm:w-36"
           >
             <option value="">All Status</option>
             {STATUS_COLUMNS.map((st) => (
@@ -1155,31 +1254,45 @@ export default function NotionTasksWorkspace({
           <select
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
-            className="h-8 px-2 text-xs border border-gray-200 rounded-lg bg-white text-gray-700"
+            className="h-9 px-2.5 text-xs sm:text-sm border border-gray-200 rounded-lg bg-white text-gray-700 sm:w-40"
           >
-            <option value="">All Depts</option>
+            <option value="">All Departments</option>
             {departments.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
               </option>
             ))}
           </select>
-          {(assigneeFilter || overdueOnly || statusFilter || deptFilter || search) && (
-            <button
-              type="button"
-              onClick={() => {
-                setAssigneeFilter('');
-                setOverdueOnly(false);
-                setStatusFilter('');
-                setDeptFilter('');
-                setSearch('');
-              }}
-              className="h-8 px-2 text-xs text-gray-500 hover:text-gray-900 underline"
-            >
-              Reset
-            </button>
-          )}
         </div>
+
+        {(selectedIds.length > 0 && allowBulkDelete) || assigneeFilter || overdueOnly || statusFilter || deptFilter || search ? (
+          <div className="flex items-center gap-2 shrink-0">
+            {selectedIds.length > 0 && allowBulkDelete && (
+              <button
+                type="button"
+                onClick={() => void handleBulkDelete()}
+                className="h-9 px-3 rounded-lg bg-red-50 text-red-600 border border-red-200 text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <Trash2 size={13} /> Delete ({selectedIds.length})
+              </button>
+            )}
+            {(assigneeFilter || overdueOnly || statusFilter || deptFilter || search) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAssigneeFilter('');
+                  setOverdueOnly(false);
+                  setStatusFilter('');
+                  setDeptFilter('');
+                  setSearch('');
+                }}
+                className="h-9 px-2.5 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
 
       {/* Main View Content */}
