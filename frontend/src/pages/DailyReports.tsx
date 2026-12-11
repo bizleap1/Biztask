@@ -1,9 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Eye, Filter, CheckCircle, AlertCircle, MessageSquare, FileText, Trash2 } from 'lucide-react';
+import { Eye, Filter, CheckCircle, AlertCircle, MessageSquare, FileText, Trash2, FileSpreadsheet } from 'lucide-react';
 import { dailyReportService } from '../services/dailyReportService';
 
 export default function DailyReports() {
+  const [activeTab, setActiveTab] = useState<'daily' | 'monthly'>('daily');
   const [reports, setReports] = useState<any[]>([]);
+  const [monthlyReports, setMonthlyReports] = useState<any[]>([]);
+  const [loadingMonthly, setLoadingMonthly] = useState(false);
+  const [selectedMonthly, setSelectedMonthly] = useState<any>(null);
+  const [monthlyFeedback, setMonthlyFeedback] = useState('');
+  const [reviewingMonthly, setReviewingMonthly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showViewModal, setShowViewModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -25,12 +31,37 @@ export default function DailyReports() {
 
   const fetchReports = async () => {
     try {
-      const data = await dailyReportService.getAllReports(filters);
+      const [data, monthly] = await Promise.all([
+        dailyReportService.getAllReports(filters),
+        dailyReportService.getMonthlyReports({ scope: 'all' }).catch(() => [])
+      ]);
       setReports(data);
+      setMonthlyReports(Array.isArray(monthly) ? monthly : []);
     } catch (error) {
       console.error('Failed to fetch reports', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleReviewMonthly = async (key: string, status: 'Reviewed' | 'Needs Correction') => {
+    if (status === 'Needs Correction' && !monthlyFeedback.trim()) {
+      alert('Please enter feedback when requesting corrections.');
+      return;
+    }
+    setReviewingMonthly(true);
+    try {
+      setLoadingMonthly(true);
+      await dailyReportService.reviewMonthlyReport(key, status, monthlyFeedback);
+      const updated = await dailyReportService.getMonthlyReports({ scope: 'all' }).catch(() => []);
+      setMonthlyReports(Array.isArray(updated) ? updated : []);
+      setSelectedMonthly(null);
+      setMonthlyFeedback('');
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Unable to update monthly report status.');
+    } finally {
+      setReviewingMonthly(false);
+      setLoadingMonthly(false);
     }
   };
 
@@ -127,12 +158,167 @@ export default function DailyReports() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Team Daily Reports</h1>
-          <p className="text-gray-500 mt-1">Review and manage employee daily reports.</p>
+          <h1 className="text-2xl font-bold text-gray-900">Team Reports</h1>
+          <p className="text-gray-500 mt-1">Review and manage employee daily and monthly reports.</p>
+        </div>
+        <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1 self-start">
+          <button
+            type="button"
+            onClick={() => setActiveTab('daily')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+              activeTab === 'daily' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            Daily Reports ({reports.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('monthly')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition inline-flex items-center gap-1.5 ${
+              activeTab === 'monthly' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <FileSpreadsheet size={14} /> Monthly Reports ({monthlyReports.length})
+          </button>
         </div>
       </div>
+
+      {activeTab === 'monthly' ? (
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+          {loadingMonthly ? (
+            <div className="p-8 text-center text-sm text-gray-500">Loading monthly reports...</div>
+          ) : monthlyReports.length === 0 ? (
+            <div className="p-8 text-center text-sm text-gray-500">
+              No monthly reports submitted yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {monthlyReports.map((mr) => (
+                <div key={mr.key} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/70">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-gray-900">
+                        {mr.user?.name || `Employee #${mr.userId}`}
+                      </span>
+                      <span className="text-xs text-gray-500">
+                        {mr.user?.department?.name || mr.user?.designation || mr.user?.role || ''}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-xs font-semibold">
+                        {mr.month}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(mr.status)}`}>
+                        {mr.status}
+                      </span>
+                      <span className="text-xs text-indigo-600 font-medium">
+                        {mr.dailyReportCount ?? 0} daily report(s) linked
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-gray-600 line-clamp-2 whitespace-pre-line">
+                      {mr.summaryCompleted}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedMonthly(mr);
+                      setMonthlyFeedback(mr.managerFeedback || '');
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold shrink-0 self-start sm:self-center"
+                  >
+                    Inspect &amp; Review
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {selectedMonthly && (
+            <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+                <div className="p-5 border-b border-gray-100 flex justify-between items-center">
+                  <div>
+                    <h2 className="text-lg font-bold text-gray-900">
+                      Monthly Report — {selectedMonthly.user?.name || `User #${selectedMonthly.userId}`} ({selectedMonthly.month})
+                    </h2>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {selectedMonthly.dailyReportCount ?? 0} daily report(s) aggregated
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => setSelectedMonthly(null)} className="text-gray-400 hover:text-gray-600 text-xl">
+                    ×
+                  </button>
+                </div>
+                <div className="p-5 overflow-y-auto space-y-4 text-sm">
+                  <div>
+                    <h4 className="font-semibold text-gray-700 mb-1">Work Completed Summary</h4>
+                    <div className="p-3 rounded-lg bg-gray-50 border border-gray-100 whitespace-pre-line text-xs sm:text-sm text-gray-800">
+                      {selectedMonthly.summaryCompleted}
+                    </div>
+                  </div>
+                  {selectedMonthly.keyAchievements && (
+                    <div>
+                      <h4 className="font-semibold text-gray-700 mb-1">Key Achievements</h4>
+                      <p className="p-3 rounded-lg bg-emerald-50/50 border border-emerald-100 whitespace-pre-line text-xs sm:text-sm text-gray-800">
+                        {selectedMonthly.keyAchievements}
+                      </p>
+                    </div>
+                  )}
+                  {selectedMonthly.pendingWork && (
+                    <div>
+                      <h4 className="font-semibold text-gray-700 mb-1">Pending / Carry Forward</h4>
+                      <p className="p-3 rounded-lg bg-gray-50 border border-gray-100 whitespace-pre-line text-xs sm:text-sm text-gray-800">
+                        {selectedMonthly.pendingWork}
+                      </p>
+                    </div>
+                  )}
+                  {selectedMonthly.nextMonthPlan && (
+                    <div>
+                      <h4 className="font-semibold text-gray-700 mb-1">Next Month Plan</h4>
+                      <p className="p-3 rounded-lg bg-indigo-50/50 border border-indigo-100 whitespace-pre-line text-xs sm:text-sm text-gray-800">
+                        {selectedMonthly.nextMonthPlan}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-gray-100 space-y-2">
+                    <label className="block text-xs font-semibold text-gray-700">
+                      Manager Feedback (optional for approval, required for correction)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={monthlyFeedback}
+                      onChange={(e) => setMonthlyFeedback(e.target.value)}
+                      placeholder="Write review feedback..."
+                      className="w-full p-2.5 border border-gray-200 rounded-lg text-xs sm:text-sm"
+                    />
+                    <div className="flex flex-wrap justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={reviewingMonthly}
+                        onClick={() => void handleReviewMonthly(selectedMonthly.key, 'Needs Correction')}
+                        className="px-4 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold"
+                      >
+                        Needs Correction
+                      </button>
+                      <button
+                        type="button"
+                        disabled={reviewingMonthly}
+                        onClick={() => void handleReviewMonthly(selectedMonthly.key, 'Reviewed')}
+                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                      >
+                        Approve / Mark Reviewed
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
@@ -318,6 +504,8 @@ export default function DailyReports() {
         </div>
         )}
       </div>
+        </>
+      )}
 
       {/* View Modal */}
       {showViewModal && selectedReport && (

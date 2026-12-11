@@ -5,8 +5,10 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recha
 import { Link } from 'react-router-dom';
 import TaskProgressionWidget from '../../components/TaskProgressionWidget';
 import SelfieCheckInModal from '../../components/SelfieCheckInModal';
+import AttendanceMiniLog from '../../components/AttendanceMiniLog';
 import { attendanceService } from '../../services/attendanceService';
 import { formatDateTime } from '../../utils/dateTime';
+import { readMiniLog, syncTodayIntoMiniLog, type MiniLogMap } from '../../utils/attendanceMiniLog';
 
 export default function EmployeeDashboard() {
   const [data, setData] = useState<any>(null);
@@ -15,6 +17,7 @@ export default function EmployeeDashboard() {
   const [showSelfieModal, setShowSelfieModal] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
   const user = JSON.parse(sessionStorage.getItem('user') || '{}');
+  const [miniLogMap, setMiniLogMap] = useState<MiniLogMap>(() => readMiniLog(user.id));
 
   const [notifications, setNotifications] = useState<any[]>([]);
 
@@ -38,6 +41,7 @@ export default function EmployeeDashboard() {
       setRefreshing(true);
       const res = await dashboardService.getEmployeeDashboard();
       setData(res);
+      setMiniLogMap(syncTodayIntoMiniLog(user.id, res?.todayAttendance));
     } catch (error) {
       console.error(error);
     } finally {
@@ -167,6 +171,8 @@ export default function EmployeeDashboard() {
         onClose={() => setShowSelfieModal(false)}
         onSuccess={() => void fetchData()}
       />
+
+      <AttendanceMiniLog userId={user.id} logMapOverride={miniLogMap} />
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">

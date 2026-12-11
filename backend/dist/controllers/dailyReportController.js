@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.bulkDeleteReports = exports.deleteReport = exports.markNeedsCorrection = exports.reviewReport = exports.updateReport = exports.getReportById = exports.getMyReports = exports.getAllReports = exports.submitReport = void 0;
+exports.reviewMonthlyReport = exports.getMonthlyReports = exports.submitMonthlyReport = exports.bulkDeleteReports = exports.deleteReport = exports.markNeedsCorrection = exports.reviewReport = exports.updateReport = exports.getReportById = exports.getMyReports = exports.getAllReports = exports.submitReport = void 0;
 const activityLogUtils_1 = require("../utils/activityLogUtils");
 const notificationUtils_1 = require("../utils/notificationUtils");
 const rbac_1 = require("../utils/rbac");
@@ -407,3 +407,220 @@ const bulkDeleteReports = async (req, res) => {
     }
 };
 exports.bulkDeleteReports = bulkDeleteReports;
+const monthlyKeyPrefix = (organizationId, userId) => userId !== undefined
+    ? `monthly_report_o${organizationId}_u${userId}_`
+    : `monthly_report_o${organizationId}_u`;
+const toIstMonth = (dt) => new Date(dt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+const submitMonthlyReport = async (req, res) => {
+    try {
+        const organizationId = req.user.organizationId;
+        const userId = req.user.id;
+        const month = typeof req.body?.month === 'string' ? req.body.month.trim() : '';
+        const summaryCompleted = typeof req.body?.summaryCompleted === 'string' ? req.body.summaryCompleted.trim() : '';
+        if (!/^\d{4}-\d{2}$/.test(month)) {
+            return res.status(400).json({ message: 'Valid month (YYYY-MM) is required.' });
+        }
+        if (!summaryCompleted) {
+            return res.status(400).json({ message: 'Monthly summary of work completed is required.' });
+        }
+        const [y, m] = month.split('-').map(Number);
+        const rangeStart = new Date(Date.UTC(y, m - 1, 1) - 24 * 60 * 60 * 1000);
+        const rangeEnd = new Date(Date.UTC(y, m, 1) + 24 * 60 * 60 * 1000);
+        const monthDailyReports = await prismaClient_1.default.dailyReport.findMany({
+            where: {
+                userId,
+                isDeleted: false,
+                reportDate: { gte: rangeStart, lte: rangeEnd },
+            },
+            orderBy: { reportDate: 'asc' },
+        });
+        const matchedDaily = monthDailyReports.filter((r) => toIstMonth(r.reportDate) === month);
+        const key = `${monthlyKeyPrefix(organizationId, userId)}${month}`;
+        const existingSetting = await prismaClient_1.default.setting.findUnique({ where: { key } });
+        let existingPayload = null;
+        if (existingSetting?.value) {
+            try {
+                existingPayload = JSON.parse(existingSetting.value);
+            }
+            catch {
+                existingPayload = null;
+            }
+        }
+        const payload = {
+            key,
+            userId,
+            organizationId,
+            month,
+            summaryCompleted,
+            keyAchievements: typeof req.body?.keyAchievements === 'string' ? req.body.keyAchievements.trim() : '',
+            pendingWork: typeof req.body?.pendingWork === 'string' ? req.body.pendingWork.trim() : '',
+            blockers: typeof req.body?.blockers === 'string' ? req.body.blockers.trim() : '',
+            nextMonthPlan: typeof req.body?.nextMonthPlan === 'string' ? req.body.nextMonthPlan.trim() : '',
+            dailyReportCount: matchedDaily.length,
+            dailySnapshots: matchedDaily.map((r) => ({
+                id: r.id,
+                reportDate: r.reportDate,
+                status: r.status,
+                workCompleted: r.workCompleted,
+                pendingWork: r.pendingWork,
+            })),
+            status: 'Submitted',
+            managerFeedback: existingPayload?.managerFeedback || null,
+            reviewedByName: null,
+            reviewedAt: null,
+            submittedAt: new Date().toISOString(),
+        };
+        await prismaClient_1.default.setting.upsert({
+            where: { key },
+            update: {
+                value: JSON.stringify(payload),
+                category: 'MonthlyReport',
+                updatedById: userId,
+            },
+            create: {
+                key,
+                value: JSON.stringify(payload),
+                category: 'MonthlyReport',
+                description: `Monthly report by user ${userId} for ${month}`,
+                updatedById: userId,
+            },
+        });
+        await (0, activityLogUtils_1.createActivityLog)({
+            userId,
+            action: 'MONTHLY_REPORT_SUBMITTED',
+            entityType: 'DailyReport',
+            description: `Submitted monthly report for ${month} (${matchedDaily.length} daily report(s) linked)`,
+            req,
+        });
+        const admins = await prismaClient_1.default.user.findMany({
+            where: {
+                organizationId,
+                isActive: true,
+                role: { in: ['SuperAdmin', 'Admin', 'OperationsManager'] },
+            },
+            select: { id: true },
+        });
+        for (const admin of admins) {
+            await (0, notificationUtils_1.createNotification)({
+                userId: admin.id,
+                title: 'Monthly Report Submitted',
+                message: `${req.user.name} submitted their monthly report for ${month}`,
+                type: 'daily_report_submitted',
+                entityType: 'DailyReport',
+            });
+        }
+        res.status(201).json(payload);
+    }
+    catch (error) {
+        console.error('Submit Monthly Report Error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+};
+exports.submitMonthlyReport = submitMonthlyReport;
+const getMonthlyReports = async (req, res) => {
+    try {
+        const organizationId = req.user.organizationId;
+        const userId = req.user.id;
+        const isMyScope = req.query.scope === 'my';
+        const privileged = !isMyScope &&
+            (0, rbac_1.roleMatches)(req.user.role, ['SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead']);
+        const prefix = privileged
+            ? monthlyKeyPrefix(organizationId)
+            : monthlyKeyPrefix(organizationId, userId);
+        const rows = await prismaClient_1.default.setting.findMany({
+            where: {
+                category: 'MonthlyReport',
+                key: { startsWith: prefix },
+            },
+            orderBy: { updatedAt: 'desc' },
+        });
+        const parsed = rows
+            .map((row) => {
+            try {
+                return { key: row.key, ...JSON.parse(row.value) };
+            }
+            catch {
+                return null;
+            }
+        })
+            .filter(Boolean);
+        const monthFilter = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+        const filtered = monthFilter
+            ? parsed.filter((item) => item.month === monthFilter)
+            : parsed;
+        const userIds = Array.from(new Set(filtered.map((r) => Number(r.userId)).filter(Boolean)));
+        const users = userIds.length > 0
+            ? await prismaClient_1.default.user.findMany({
+                where: { id: { in: userIds }, organizationId },
+                select: {
+                    id: true,
+                    name: true,
+                    role: true,
+                    designation: true,
+                    department: { select: { name: true } },
+                },
+            })
+            : [];
+        const userMap = new Map(users.map((u) => [u.id, u]));
+        const enriched = filtered
+            .map((item) => ({
+            ...item,
+            user: userMap.get(Number(item.userId)) || null,
+        }))
+            .sort((a, b) => String(b.month || '').localeCompare(String(a.month || '')));
+        res.json(enriched);
+    }
+    catch (error) {
+        console.error('Get Monthly Reports Error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+};
+exports.getMonthlyReports = getMonthlyReports;
+const reviewMonthlyReport = async (req, res) => {
+    try {
+        const organizationId = req.user.organizationId;
+        const key = String(req.params.key || '').trim();
+        if (!key.startsWith(monthlyKeyPrefix(organizationId))) {
+            return res.status(404).json({ message: 'Monthly report not found' });
+        }
+        const row = await prismaClient_1.default.setting.findUnique({ where: { key } });
+        if (!row) {
+            return res.status(404).json({ message: 'Monthly report not found' });
+        }
+        const status = req.body?.status === 'Needs Correction' ? 'Needs Correction' : 'Reviewed';
+        const managerFeedback = typeof req.body?.managerFeedback === 'string' ? req.body.managerFeedback.trim() : '';
+        if (status === 'Needs Correction' && !managerFeedback) {
+            return res.status(400).json({ message: 'Feedback is required when requesting corrections.' });
+        }
+        const parsed = JSON.parse(row.value);
+        const updatedPayload = {
+            ...parsed,
+            status,
+            managerFeedback: managerFeedback || parsed.managerFeedback || null,
+            reviewedByName: req.user.name,
+            reviewedAt: new Date().toISOString(),
+        };
+        await prismaClient_1.default.setting.update({
+            where: { key },
+            data: {
+                value: JSON.stringify(updatedPayload),
+                updatedById: req.user.id,
+            },
+        });
+        await (0, notificationUtils_1.createNotification)({
+            userId: Number(parsed.userId),
+            title: `Monthly Report ${status}`,
+            message: managerFeedback
+                ? `Your ${parsed.month} monthly report was marked "${status}": ${managerFeedback}`
+                : `Your ${parsed.month} monthly report has been reviewed.`,
+            type: status === 'Reviewed' ? 'report_reviewed' : 'report_needs_correction',
+            entityType: 'DailyReport',
+        });
+        res.json(updatedPayload);
+    }
+    catch (error) {
+        console.error('Review Monthly Report Error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+};
+exports.reviewMonthlyReport = reviewMonthlyReport;

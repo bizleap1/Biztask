@@ -45,5 +45,30 @@ export const dailyReportService = {
   bulkDeleteReports: async (ids: number[]) => {
     const response = await api.delete('/daily-reports/bulk', { data: { ids } });
     return response.data;
-  }
+  },
+
+  submitMonthlyReport: async (data: {
+    month: string;
+    summaryCompleted: string;
+    keyAchievements?: string;
+    pendingWork?: string;
+    blockers?: string;
+    nextMonthPlan?: string;
+  }) => {
+    const response = await api.post('/daily-reports/monthly', data);
+    return response.data;
+  },
+
+  getMonthlyReports: async (params?: { scope?: 'my' | 'all'; month?: string }) => {
+    const response = await api.get('/daily-reports/monthly', params ? { params } : undefined);
+    return response.data;
+  },
+
+  reviewMonthlyReport: async (key: string, status: 'Reviewed' | 'Needs Correction', managerFeedback?: string) => {
+    const response = await api.patch(`/daily-reports/monthly/${encodeURIComponent(key)}/review`, {
+      status,
+      managerFeedback,
+    });
+    return response.data;
+  },
 };

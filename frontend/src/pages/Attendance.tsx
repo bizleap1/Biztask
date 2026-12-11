@@ -20,6 +20,8 @@ import { attendanceService } from '../services/attendanceService';
 import { normalizeRole } from '../utils/roles';
 import SelfieCheckInModal from '../components/SelfieCheckInModal';
 import ExportAttendanceCsvButton from '../components/ExportAttendanceCsvButton';
+import AttendanceMiniLog from '../components/AttendanceMiniLog';
+import { readMiniLog, syncRecordsAndLeavesIntoMiniLog, type MiniLogMap } from '../utils/attendanceMiniLog';
 
 const toIstDateKey = (value: string | Date) =>
   new Date(value).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -80,6 +82,7 @@ export default function Attendance() {
   const [leaveFilter, setLeaveFilter] = useState<'all' | 'pending'>('all');
 
   const currentUser = JSON.parse(sessionStorage.getItem('user') || '{}');
+  const [miniLogMap, setMiniLogMap] = useState<MiniLogMap>(() => readMiniLog(currentUser.id));
   const normalizedRole = normalizeRole(currentUser.role || '');
   const isSuperAdmin = normalizedRole === 'SuperAdmin';
   const canExportCsv = ['SuperAdmin', 'Admin'].includes(normalizedRole);
@@ -109,8 +112,11 @@ export default function Attendance() {
         attendanceService.getLeave(),
         canManageOffice ? attendanceService.getOfficeNetwork().catch(() => null) : Promise.resolve(null),
       ]);
-      setRecords(Array.isArray(attData) ? attData : []);
-      setLeaves(Array.isArray(leaveData) ? leaveData : []);
+      const attArr = Array.isArray(attData) ? attData : [];
+      const leaveArr = Array.isArray(leaveData) ? leaveData : [];
+      setRecords(attArr);
+      setLeaves(leaveArr);
+      setMiniLogMap(syncRecordsAndLeavesIntoMiniLog(currentUser.id, attArr, leaveArr));
       if (netData) {
         setOfficeNetwork(netData);
         if (netData.officeLabel) setOfficeLabelInput(netData.officeLabel);
@@ -318,7 +324,11 @@ export default function Attendance() {
             In: <strong className="text-gray-700">{formatIstTime(r.checkInAt)}</strong> · Out:{' '}
             <strong className="text-gray-700">{formatIstTime(r.checkOutAt)}</strong>
           </p>
-          {privileged && (r.checkInIp || r.checkInLocation || r.checkInIsp) && (
+          {!isSuperAdmin && (
+        <AttendanceMiniLog userId={currentUser.id} logMapOverride={miniLogMap} />
+      )}
+
+      {privileged && (r.checkInIp || r.checkInLocation || r.checkInIsp) && (
             <div className="mt-1 space-y-0.5 text-[11px] text-gray-600">
               <p className="flex items-center gap-1 flex-wrap">
                 <Wifi size={11} className="text-gray-400" />
@@ -495,6 +505,10 @@ export default function Attendance() {
           {message.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
           <span>{message.text}</span>
         </div>
+      )}
+
+      {!isSuperAdmin && (
+        <AttendanceMiniLog userId={currentUser.id} logMapOverride={miniLogMap} />
       )}
 
       {privileged && (
@@ -707,7 +721,11 @@ export default function Attendance() {
             <h2 className="font-bold text-gray-900">
               {isSuperAdmin ? 'Leave Approvals' : 'Leave Requests'}
             </h2>
-            {privileged && (
+            {!isSuperAdmin && (
+        <AttendanceMiniLog userId={currentUser.id} logMapOverride={miniLogMap} />
+      )}
+
+      {privileged && (
               <div className="inline-flex rounded-lg border border-gray-200 p-0.5 text-[11px]">
                 <button
                   type="button"

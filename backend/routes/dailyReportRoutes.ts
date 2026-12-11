@@ -8,7 +8,10 @@ import {
   reviewReport, 
   markNeedsCorrection, 
   deleteReport,
-  bulkDeleteReports
+  bulkDeleteReports,
+  submitMonthlyReport,
+  getMonthlyReports,
+  reviewMonthlyReport
 } from '../controllers/dailyReportController';
 import { protect } from '../middleware/authMiddleware';
 import { authorizeRoles } from '../middleware/roleMiddleware';
@@ -21,6 +24,12 @@ router.route('/')
   .get(protect, authorizeRoles('SuperAdmin', 'Manager'), getAllReports as any);
 
 router.get('/my', protect, getMyReports as any);
+
+router.route('/monthly')
+  .get(protect, getMonthlyReports as any)
+  .post(protect, authorizeRoles('Employee', 'DevEmployee', 'MediaEmployee', 'SocialMediaManager', 'TeamLead', 'ProjectManager', 'SuperAdmin', 'Admin', 'OperationsManager'), submitMonthlyReport as any);
+
+router.patch('/monthly/:key/review', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'TeamLead'), reviewMonthlyReport as any);
 
 router.delete('/bulk', protect, bulkDeleteReports as any);
 

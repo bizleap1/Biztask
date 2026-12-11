@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Plus, Eye, Edit, AlertCircle, Trash2 } from 'lucide-react';
+import { Plus, Eye, Edit, AlertCircle, Trash2, FileSpreadsheet } from 'lucide-react';
 import { dailyReportService } from '../services/dailyReportService';
+import MonthlyReportSection from '../components/MonthlyReportSection';
 
 export default function MyDailyReports() {
   const [reports, setReports] = useState<any[]>([]);
@@ -9,6 +10,7 @@ export default function MyDailyReports() {
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedReport, setSelectedReport] = useState<any>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [activeTab, setActiveTab] = useState<'daily' | 'monthly'>('daily');
 
   // Form State
   const [formData, setFormData] = useState({
@@ -134,6 +136,20 @@ export default function MyDailyReports() {
     setShowSubmitModal(true);
   };
 
+  const openSubmitModalForDate = (dateKey: string) => {
+    setFormData({
+      reportDate: dateKey,
+      workCompleted: '',
+      pendingWork: '',
+      blockers: '',
+      tomorrowPlan: '',
+      attachments: ''
+    });
+    setAttachmentFiles([]);
+    setSelectedReport(null);
+    setShowSubmitModal(true);
+  };
+
   const openEditModal = (report: any) => {
     setSelectedReport(report);
     setFormData({
@@ -167,17 +183,57 @@ export default function MyDailyReports() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">My Daily Reports</h1>
-          <p className="text-gray-500 text-sm sm:text-base mt-1">Submit and track your daily work progress.</p>
+          <h1 className="text-2xl font-bold text-gray-900">Report Submissions</h1>
+          <p className="text-gray-500 text-sm sm:text-base mt-1">Submit and track your daily work progress and monthly rollups.</p>
         </div>
-        <button 
-          onClick={openSubmitModal}
-          className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-medium text-sm transition-colors flex items-center gap-2"
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab('monthly')}
+            className="w-full sm:w-auto justify-center border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 sm:px-4 py-2 rounded-lg font-medium text-xs sm:text-sm transition-colors flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <FileSpreadsheet size={17} /> Monthly Report
+          </button>
+          <button 
+            onClick={openSubmitModal}
+            className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white px-3 sm:px-4 py-2 rounded-lg font-medium text-xs sm:text-sm transition-colors flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Plus size={18} /> Submit Daily
+          </button>
+        </div>
+      </div>
+
+      {/* Tab Switcher */}
+      <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setActiveTab('daily')}
+          className={`px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+            activeTab === 'daily' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:text-gray-900'
+          }`}
         >
-          <Plus size={20} /> Submit Today's Report
+          Daily Reports ({reports.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('monthly')}
+          className={`px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 ${
+            activeTab === 'monthly' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:text-gray-900'
+          }`}
+        >
+          <FileSpreadsheet size={14} /> Monthly Report
         </button>
       </div>
 
+      {activeTab === 'monthly' ? (
+        <MonthlyReportSection
+          reports={reports}
+          onAddDailyForDate={openSubmitModalForDate}
+          onViewDailyReport={openViewModal}
+          onEditDailyReport={openEditModal}
+        />
+      ) : (
+        <>
       {/* Bulk Actions */}
       {(selectedIds.length > 0 || reports.length > 0) && (
         <div className="flex flex-wrap justify-end gap-2 sm:gap-3 mb-4">
@@ -328,6 +384,8 @@ export default function MyDailyReports() {
           </>
         )}
       </div>
+        </>
+      )}
 
       {/* Submit / Edit Modal */}
       {showSubmitModal && (
