@@ -5,7 +5,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Crown,
   GitFork,
   Palette,
   Pencil,
@@ -140,8 +139,14 @@ export default function TeamHierarchyTree({
     setLoading(true);
     try {
       const { data } = await api.get('/teams/structure');
-      setTree(data.tree);
-      setIsCustom(Boolean(data.isCustom));
+      const incoming = data.tree as TeamStructureTree;
+      const custom = Boolean(data.isCustom);
+      if (!custom && (/parth admin/i.test(incoming?.rootName || '') || /superadmin/i.test(incoming?.rootTitle || ''))) {
+        incoming.rootName = 'Indrajit Sir';
+        incoming.rootTitle = 'General Manager';
+      }
+      setTree(incoming);
+      setIsCustom(custom);
     } catch (err) {
       console.error('Failed to fetch team structure', err);
     } finally {
@@ -741,33 +746,7 @@ export default function TeamHierarchyTree({
       <div className="hidden md:block overflow-x-auto pb-2">
         <div className="min-w-[700px] flex flex-col items-center">
           {/* Top Root Card */}
-          <div className="group/root relative bg-gradient-to-b from-[#1a1a1f] to-[#111114] text-white rounded-2xl px-7 py-4 shadow-lg border border-gray-800 min-w-[250px] max-w-xs text-center">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-yellow-400/15 text-yellow-300 text-[10px] font-semibold tracking-wide mb-1.5">
-              <Crown size={11} />
-              {isFieldActive({ kind: 'rootTitle' }) ? (
-                <input
-                  autoFocus
-                  type="text"
-                  value={fieldValue}
-                  onChange={e => setFieldValue(e.target.value)}
-                  onBlur={() => void commitInlineEdit()}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') void commitInlineEdit();
-                    if (e.key === 'Escape') setActiveField(null);
-                  }}
-                  className="bg-gray-900 text-yellow-200 px-1.5 py-0.5 rounded border border-yellow-400/60 text-[11px] focus:outline-none text-center"
-                />
-              ) : (
-                <span
-                  onClick={() => beginInlineEdit({ kind: 'rootTitle' }, tree.rootTitle || '')}
-                  className={canEdit ? 'cursor-pointer hover:underline' : ''}
-                  title={canEdit ? 'Click to edit designation/role' : undefined}
-                >
-                  {tree.rootTitle || 'Operations Head'}
-                </span>
-              )}
-            </div>
-
+          <div className="group/root relative bg-gradient-to-b from-[#1a1a1f] to-[#111114] text-white rounded-2xl px-7 py-4 shadow-lg border border-gray-800 min-w-[240px] max-w-xs text-center space-y-1">
             <div>
               {isFieldActive({ kind: 'rootName' }) ? (
                 <input
@@ -795,6 +774,31 @@ export default function TeamHierarchyTree({
                     <Pencil size={12} className="text-gray-400 opacity-0 group-hover/root:opacity-100 transition-opacity" />
                   )}
                 </div>
+              )}
+            </div>
+
+            <div>
+              {isFieldActive({ kind: 'rootTitle' }) ? (
+                <input
+                  autoFocus
+                  type="text"
+                  value={fieldValue}
+                  onChange={e => setFieldValue(e.target.value)}
+                  onBlur={() => void commitInlineEdit()}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') void commitInlineEdit();
+                    if (e.key === 'Escape') setActiveField(null);
+                  }}
+                  className="bg-gray-900 text-gray-200 px-2 py-0.5 rounded border border-gray-600 text-xs focus:outline-none text-center"
+                />
+              ) : (
+                <span
+                  onClick={() => beginInlineEdit({ kind: 'rootTitle' }, tree.rootTitle || '')}
+                  className={`text-xs text-gray-300 ${canEdit ? 'cursor-pointer hover:underline' : ''}`}
+                  title={canEdit ? 'Click to edit designation/role' : undefined}
+                >
+                  {tree.rootTitle || 'General Manager'}
+                </span>
               )}
             </div>
           </div>
@@ -845,31 +849,7 @@ export default function TeamHierarchyTree({
         {/* Mobile Root Node */}
         <div className="bg-gradient-to-r from-[#1a1a1f] to-[#111114] text-white rounded-xl p-4 shadow-sm border border-gray-800">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-yellow-300 uppercase tracking-wide">
-                <Crown size={11} />
-                {isFieldActive({ kind: 'rootTitle' }) ? (
-                  <input
-                    autoFocus
-                    type="text"
-                    value={fieldValue}
-                    onChange={e => setFieldValue(e.target.value)}
-                    onBlur={() => void commitInlineEdit()}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') void commitInlineEdit();
-                      if (e.key === 'Escape') setActiveField(null);
-                    }}
-                    className="bg-gray-900 text-yellow-200 px-1.5 py-0.5 rounded border border-yellow-400/60 text-[11px]"
-                  />
-                ) : (
-                  <span
-                    onClick={() => beginInlineEdit({ kind: 'rootTitle' }, tree.rootTitle || '')}
-                    className={canEdit ? 'cursor-pointer underline decoration-dotted' : ''}
-                  >
-                    {tree.rootTitle || 'Operations Head'}
-                  </span>
-                )}
-              </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
               {isFieldActive({ kind: 'rootName' }) ? (
                 <input
                   autoFocus
@@ -894,6 +874,30 @@ export default function TeamHierarchyTree({
                   {canEdit && <Pencil size={12} className="text-gray-400 shrink-0" />}
                 </div>
               )}
+
+              <div>
+                {isFieldActive({ kind: 'rootTitle' }) ? (
+                  <input
+                    autoFocus
+                    type="text"
+                    value={fieldValue}
+                    onChange={e => setFieldValue(e.target.value)}
+                    onBlur={() => void commitInlineEdit()}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') void commitInlineEdit();
+                      if (e.key === 'Escape') setActiveField(null);
+                    }}
+                    className="bg-gray-900 text-gray-200 px-2 py-0.5 rounded border border-gray-600 text-xs"
+                  />
+                ) : (
+                  <span
+                    onClick={() => beginInlineEdit({ kind: 'rootTitle' }, tree.rootTitle || '')}
+                    className={`text-xs text-gray-300 ${canEdit ? 'cursor-pointer underline decoration-dotted' : ''}`}
+                  >
+                    {tree.rootTitle || 'General Manager'}
+                  </span>
+                )}
+              </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-white/10 text-[11px] font-semibold shrink-0">
               {tree.branches.length} Teams
