@@ -6,11 +6,11 @@ import {
   ChevronDown,
   ChevronUp,
   Crown,
-  Edit3,
   GitFork,
+  Palette,
+  Pencil,
   Plus,
   RefreshCw,
-  Save,
   Trash2,
   X,
 } from 'lucide-react';
@@ -59,6 +59,7 @@ interface TeamHierarchyTreeProps {
 const ACCENT_STYLES: Record<
   TreeAccent,
   {
+    topBar: string;
     headerBg: string;
     border: string;
     badge: string;
@@ -67,43 +68,55 @@ const ACCENT_STYLES: Record<
   }
 > = {
   indigo: {
-    headerBg: 'bg-indigo-50/90 border-b border-indigo-100',
-    border: 'border-indigo-200',
+    topBar: 'bg-indigo-500',
+    headerBg: 'bg-indigo-50/70 border-b border-indigo-100',
+    border: 'border-indigo-200/90',
     badge: 'bg-indigo-100 text-indigo-800',
     dot: 'bg-indigo-500',
     numBg: 'bg-indigo-100 text-indigo-700',
   },
   amber: {
-    headerBg: 'bg-amber-50/90 border-b border-amber-100',
-    border: 'border-amber-200',
+    topBar: 'bg-amber-400',
+    headerBg: 'bg-amber-50/70 border-b border-amber-100',
+    border: 'border-amber-200/90',
     badge: 'bg-amber-100 text-amber-800',
     dot: 'bg-amber-500',
     numBg: 'bg-amber-100 text-amber-800',
   },
   emerald: {
-    headerBg: 'bg-emerald-50/90 border-b border-emerald-100',
-    border: 'border-emerald-200',
+    topBar: 'bg-emerald-500',
+    headerBg: 'bg-emerald-50/70 border-b border-emerald-100',
+    border: 'border-emerald-200/90',
     badge: 'bg-emerald-100 text-emerald-800',
     dot: 'bg-emerald-500',
     numBg: 'bg-emerald-100 text-emerald-700',
   },
   purple: {
-    headerBg: 'bg-purple-50/90 border-b border-purple-100',
-    border: 'border-purple-200',
+    topBar: 'bg-purple-500',
+    headerBg: 'bg-purple-50/70 border-b border-purple-100',
+    border: 'border-purple-200/90',
     badge: 'bg-purple-100 text-purple-800',
     dot: 'bg-purple-500',
     numBg: 'bg-purple-100 text-purple-700',
   },
   slate: {
-    headerBg: 'bg-gray-100/90 border-b border-gray-200',
-    border: 'border-gray-200',
-    badge: 'bg-gray-200 text-gray-800',
-    dot: 'bg-gray-600',
-    numBg: 'bg-gray-200 text-gray-700',
+    topBar: 'bg-slate-600',
+    headerBg: 'bg-slate-50 border-b border-slate-200',
+    border: 'border-slate-200',
+    badge: 'bg-slate-200 text-slate-800',
+    dot: 'bg-slate-600',
+    numBg: 'bg-slate-200 text-slate-700',
   },
 };
 
 const ACCENT_KEYS: TreeAccent[] = ['indigo', 'amber', 'emerald', 'purple', 'slate'];
+
+type InlineFieldTarget =
+  | { kind: 'rootName' }
+  | { kind: 'rootTitle' }
+  | { kind: 'branchLead'; branchId: string }
+  | { kind: 'branchTitle'; branchId: string }
+  | { kind: 'member'; branchId: string; memberIdx: number };
 
 export default function TeamHierarchyTree({
   canEdit,
@@ -111,13 +124,16 @@ export default function TeamHierarchyTree({
   employees,
 }: TeamHierarchyTreeProps) {
   const [tree, setTree] = useState<TeamStructureTree | null>(null);
-  const [draft, setDraft] = useState<TeamStructureTree | null>(null);
   const [isCustom, setIsCustom] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [memberInputs, setMemberInputs] = useState<Record<string, string>>({});
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Direct inline editing states (no modal or global edit-mode toggle required)
+  const [activeField, setActiveField] = useState<InlineFieldTarget | null>(null);
+  const [fieldValue, setFieldValue] = useState('');
+  const [addingMemberBranchId, setAddingMemberBranchId] = useState<string | null>(null);
+  const [newMemberName, setNewMemberName] = useState('');
   const [collapsedMobile, setCollapsedMobile] = useState<Record<string, boolean>>({});
 
   const fetchStructure = useCallback(async () => {
@@ -137,345 +153,521 @@ export default function TeamHierarchyTree({
     void fetchStructure();
   }, [fetchStructure]);
 
-  const startEditing = () => {
-    if (!tree) return;
-    setDraft(JSON.parse(JSON.stringify(tree)));
-    setIsEditing(true);
-    setStatusMsg(null);
-  };
-
-  const cancelEditing = () => {
-    setDraft(null);
-    setIsEditing(false);
-    setMemberInputs({});
-    setStatusMsg(null);
-  };
-
-  const handleSave = async () => {
-    if (!draft) return;
-    const cleanRootName = draft.rootName.trim();
-    if (!cleanRootName) {
-      setStatusMsg({ type: 'error', text: 'Top root head name cannot be empty.' });
-      return;
-    }
-    const cleanBranches = draft.branches.map((b, i) => ({
-      id: b.id || `branch-${Date.now()}-${i}`,
-      leadLabel: b.leadLabel.trim() || `Branch ${i + 1}`,
-      title: b.title.trim(),
-      teamId: b.teamId ?? null,
-      accent: b.accent || 'indigo',
-      members: b.members.map(m => m.trim()).filter(Boolean),
-    }));
-
-    setSaving(true);
-    setStatusMsg(null);
+  const persistTree = async (nextTree: TeamStructureTree) => {
+    setTree(nextTree);
+    setSaveState('saving');
+    setErrorMsg(null);
     try {
       const { data } = await api.put('/teams/structure', {
-        rootName: cleanRootName,
-        rootTitle: draft.rootTitle.trim(),
-        branches: cleanBranches,
+        rootName: nextTree.rootName.trim() || 'Indrajit Sir',
+        rootTitle: nextTree.rootTitle.trim(),
+        branches: nextTree.branches.map((b, idx) => ({
+          id: b.id || `branch-${Date.now()}-${idx}`,
+          leadLabel: b.leadLabel.trim() || `Team ${idx + 1}`,
+          title: b.title.trim(),
+          teamId: b.teamId ?? null,
+          accent: b.accent || 'indigo',
+          members: b.members.map(m => m.trim()).filter(Boolean),
+        })),
       });
       setTree(data.tree);
       setIsCustom(true);
-      setIsEditing(false);
-      setDraft(null);
-      setMemberInputs({});
-      setStatusMsg({ type: 'success', text: 'Team structure updated for all members.' });
+      setSaveState('saved');
+      setTimeout(() => {
+        setSaveState(prev => (prev === 'saved' ? 'idle' : prev));
+      }, 2000);
     } catch (err: any) {
-      setStatusMsg({
-        type: 'error',
-        text: err?.response?.data?.message || 'Unable to save team structure.',
-      });
-    } finally {
-      setSaving(false);
+      setSaveState('error');
+      setErrorMsg(err?.response?.data?.message || 'Unable to save tree changes.');
     }
   };
 
   const handleSyncFromDb = async () => {
     if (
       isCustom &&
-      !confirm('Reset custom tree layout and sync directly from active Teams in the database?')
+      !confirm('Reset custom structure and rebuild directly from active database Teams?')
     ) {
       return;
     }
-    setSaving(true);
-    setStatusMsg(null);
+    setSaveState('saving');
+    setErrorMsg(null);
     try {
       const { data } = await api.delete('/teams/structure');
       setTree(data.tree);
       setIsCustom(false);
-      if (isEditing) {
-        setDraft(JSON.parse(JSON.stringify(data.tree)));
-      }
-      setStatusMsg({ type: 'success', text: 'Synced tree from current database teams.' });
+      setActiveField(null);
+      setAddingMemberBranchId(null);
+      setSaveState('saved');
+      setTimeout(() => {
+        setSaveState(prev => (prev === 'saved' ? 'idle' : prev));
+      }, 2000);
     } catch (err: any) {
-      setStatusMsg({
-        type: 'error',
-        text: err?.response?.data?.message || 'Unable to sync teams.',
-      });
-    } finally {
-      setSaving(false);
+      setSaveState('error');
+      setErrorMsg(err?.response?.data?.message || 'Unable to sync teams.');
     }
   };
 
-  const updateBranch = (branchId: string, patch: Partial<TeamStructureBranch>) => {
-    setDraft(prev =>
-      prev
-        ? {
-            ...prev,
-            branches: prev.branches.map(b => (b.id === branchId ? { ...b, ...patch } : b)),
-          }
-        : prev
-    );
+  const isFieldActive = (candidate: InlineFieldTarget) => {
+    if (!activeField || activeField.kind !== candidate.kind) return false;
+    if (candidate.kind === 'branchLead' || candidate.kind === 'branchTitle') {
+      return (activeField as any).branchId === candidate.branchId;
+    }
+    if (candidate.kind === 'member') {
+      return (
+        (activeField as any).branchId === candidate.branchId &&
+        (activeField as any).memberIdx === candidate.memberIdx
+      );
+    }
+    return true;
   };
 
-  const addBranch = () => {
-    const nextIdx = (draft?.branches.length || 0) % ACCENT_KEYS.length;
-    const newBranch: TeamStructureBranch = {
-      id: `branch-${Date.now()}`,
-      leadLabel: 'New Lead / Group',
-      title: 'Team Scope',
-      teamId: null,
-      accent: ACCENT_KEYS[nextIdx],
-      members: [],
+  const beginInlineEdit = (target: InlineFieldTarget, initialVal: string) => {
+    if (!canEdit) return;
+    setActiveField(target);
+    setFieldValue(initialVal);
+  };
+
+  const commitInlineEdit = async () => {
+    if (!activeField || !tree) return;
+    const trimmed = fieldValue.trim();
+    const target = activeField;
+    setActiveField(null);
+
+    const nextTree: TeamStructureTree = JSON.parse(JSON.stringify(tree));
+    if (target.kind === 'rootName') {
+      if (!trimmed || trimmed === tree.rootName) return;
+      nextTree.rootName = trimmed;
+    } else if (target.kind === 'rootTitle') {
+      if (trimmed === tree.rootTitle) return;
+      nextTree.rootTitle = trimmed;
+    } else if (target.kind === 'branchLead') {
+      const b = nextTree.branches.find(x => x.id === target.branchId);
+      if (!b || !trimmed || trimmed === b.leadLabel) return;
+      b.leadLabel = trimmed;
+    } else if (target.kind === 'branchTitle') {
+      const b = nextTree.branches.find(x => x.id === target.branchId);
+      if (!b || trimmed === b.title) return;
+      b.title = trimmed;
+    } else if (target.kind === 'member') {
+      const b = nextTree.branches.find(x => x.id === target.branchId);
+      if (!b) return;
+      if (!trimmed) {
+        b.members = b.members.filter((_, idx) => idx !== target.memberIdx);
+      } else if (b.members[target.memberIdx] === trimmed) {
+        return;
+      } else {
+        b.members[target.memberIdx] = trimmed;
+      }
+    }
+
+    await persistTree(nextTree);
+  };
+
+  const handleAddBranch = async () => {
+    if (!tree || !canEdit) return;
+    const nextIdx = tree.branches.length % ACCENT_KEYS.length;
+    const newBranchId = `branch-${Date.now()}`;
+    const nextTree: TeamStructureTree = {
+      ...tree,
+      branches: [
+        ...tree.branches,
+        {
+          id: newBranchId,
+          leadLabel: 'Team Lead',
+          title: 'Department / Scope',
+          teamId: null,
+          accent: ACCENT_KEYS[nextIdx],
+          members: [],
+        },
+      ],
     };
-    setDraft(prev => (prev ? { ...prev, branches: [...prev.branches, newBranch] } : prev));
+    await persistTree(nextTree);
+    setActiveField({ kind: 'branchLead', branchId: newBranchId });
+    setFieldValue('Team Lead');
   };
 
-  const removeBranch = (branchId: string) => {
-    setDraft(prev =>
-      prev
-        ? {
-            ...prev,
-            branches: prev.branches.filter(b => b.id !== branchId),
-          }
-        : prev
-    );
-  };
-
-  const moveBranch = (index: number, direction: -1 | 1) => {
-    setDraft(prev => {
-      if (!prev) return prev;
-      const target = index + direction;
-      if (target < 0 || target >= prev.branches.length) return prev;
-      const next = [...prev.branches];
-      [next[index], next[target]] = [next[target], next[index]];
-      return { ...prev, branches: next };
-    });
-  };
-
-  const addMemberToBranch = (branchId: string, rawName?: string) => {
-    const value = (rawName ?? memberInputs[branchId] ?? '').trim();
-    if (!value) return;
-    setDraft(prev =>
-      prev
-        ? {
-            ...prev,
-            branches: prev.branches.map(b =>
-              b.id === branchId ? { ...b, members: [...b.members, value] } : b
-            ),
-          }
-        : prev
-    );
-    if (rawName === undefined) {
-      setMemberInputs(prev => ({ ...prev, [branchId]: '' }));
+  const handleDeleteBranch = async (branch: TeamStructureBranch) => {
+    if (!tree || !canEdit) return;
+    if (
+      branch.members.length > 0 &&
+      !confirm(`Remove "${branch.leadLabel}" (${branch.members.length} member(s)) from the tree?`)
+    ) {
+      return;
     }
-  };
-
-  const removeMemberFromBranch = (branchId: string, memberIndex: number) => {
-    setDraft(prev =>
-      prev
-        ? {
-            ...prev,
-            branches: prev.branches.map(b =>
-              b.id === branchId
-                ? { ...b, members: b.members.filter((_, idx) => idx !== memberIndex) }
-                : b
-            ),
-          }
-        : prev
-    );
-  };
-
-  const pullLinkedTeamMembers = (branchId: string, teamId: number) => {
-    const team = teams.find(t => t.id === teamId);
-    if (!team) return;
-    const pulledMembers = team.members
-      .filter(m => m.user.id !== team.lead?.id)
-      .map(m => m.user.name);
-    updateBranch(branchId, {
-      teamId,
-      leadLabel: team.lead?.name || team.name,
-      title: team.lead ? team.name : team.department?.name || 'Team',
-      members: pulledMembers,
+    await persistTree({
+      ...tree,
+      branches: tree.branches.filter(b => b.id !== branch.id),
     });
   };
 
-  const activeTree = isEditing && draft ? draft : tree;
+  const handleCycleAccent = async (branchId: string) => {
+    if (!tree || !canEdit) return;
+    const nextTree: TeamStructureTree = {
+      ...tree,
+      branches: tree.branches.map(b => {
+        if (b.id !== branchId) return b;
+        const currIdx = ACCENT_KEYS.indexOf(b.accent || 'indigo');
+        return { ...b, accent: ACCENT_KEYS[(currIdx + 1) % ACCENT_KEYS.length] };
+      }),
+    };
+    await persistTree(nextTree);
+  };
 
-  const renderBranchEditorControls = (branch: TeamStructureBranch, idx: number, total: number) => (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1">
-          {ACCENT_KEYS.map(key => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => updateBranch(branch.id, { accent: key })}
-              aria-label={`Set ${key} color`}
-              className={`w-4 h-4 rounded-full ${ACCENT_STYLES[key].dot} ${
-                (branch.accent || 'indigo') === key ? 'ring-2 ring-offset-1 ring-gray-900' : 'opacity-50 hover:opacity-100'
-              }`}
-            />
-          ))}
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={idx === 0}
-            onClick={() => moveBranch(idx, -1)}
-            className="p-1 rounded bg-white/80 hover:bg-white text-gray-600 border border-gray-200 disabled:opacity-30"
-            title="Move left / up"
-          >
-            <ArrowLeft size={12} />
-          </button>
-          <button
-            type="button"
-            disabled={idx === total - 1}
-            onClick={() => moveBranch(idx, 1)}
-            className="p-1 rounded bg-white/80 hover:bg-white text-gray-600 border border-gray-200 disabled:opacity-30"
-            title="Move right / down"
-          >
-            <ArrowRight size={12} />
-          </button>
-          <button
-            type="button"
-            onClick={() => removeBranch(branch.id)}
-            className="p-1 rounded bg-red-50 hover:bg-red-100 text-red-600 border border-red-200"
-            title="Delete branch"
-          >
-            <Trash2 size={12} />
-          </button>
-        </div>
-      </div>
+  const handleMoveBranch = async (index: number, direction: -1 | 1) => {
+    if (!tree || !canEdit) return;
+    const target = index + direction;
+    if (target < 0 || target >= tree.branches.length) return;
+    const nextBranches = [...tree.branches];
+    [nextBranches[index], nextBranches[target]] = [nextBranches[target], nextBranches[index]];
+    await persistTree({ ...tree, branches: nextBranches });
+  };
 
-      <input
-        type="text"
-        value={branch.leadLabel}
-        onChange={e => updateBranch(branch.id, { leadLabel: e.target.value })}
-        placeholder="Lead / Head (e.g. Parth / Shreya)"
-        className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-md border border-gray-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-      />
-      <input
-        type="text"
-        value={branch.title}
-        onChange={e => updateBranch(branch.id, { title: e.target.value })}
-        placeholder="Role / Department (e.g. Tech Operations)"
-        className="w-full px-2.5 py-1.5 text-xs rounded-md border border-gray-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-      />
-      {teams.length > 0 && (
-        <select
-          value={branch.teamId || ''}
-          onChange={e => {
-            const val = e.target.value ? Number(e.target.value) : null;
-            if (val) pullLinkedTeamMembers(branch.id, val);
-            else updateBranch(branch.id, { teamId: null });
-          }}
-          className="w-full px-2 py-1.5 text-[11px] rounded-md border border-gray-300 bg-white text-gray-700"
-        >
-          <option value="">Link DB team (optional to pull members)...</option>
-          {teams.map(t => (
-            <option key={t.id} value={t.id}>
-              Sync from: {t.name} ({t.members.length})
-            </option>
-          ))}
-        </select>
-      )}
-    </div>
-  );
+  const handleAddMember = async (branchId: string, nameToAdd?: string) => {
+    if (!tree || !canEdit) return;
+    const cleaned = (nameToAdd ?? newMemberName).trim();
+    if (!cleaned) return;
+    const nextTree: TeamStructureTree = {
+      ...tree,
+      branches: tree.branches.map(b =>
+        b.id === branchId ? { ...b, members: [...b.members, cleaned] } : b
+      ),
+    };
+    setNewMemberName('');
+    await persistTree(nextTree);
+  };
 
-  const renderBranchMembers = (branch: TeamStructureBranch, style: (typeof ACCENT_STYLES)['indigo']) => (
-    <div className="p-3 space-y-2 bg-white flex-1 flex flex-col justify-between">
-      {branch.members.length === 0 ? (
-        <p className="text-xs text-gray-400 italic py-2 text-center">No members listed</p>
-      ) : (
-        <ol className="space-y-1.5">
-          {branch.members.map((memberName, mIdx) => (
-            <li
-              key={`${branch.id}-m-${mIdx}`}
-              className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-gray-50/80 border border-gray-100 text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-5 h-5 rounded-full text-[10px] font-bold inline-flex items-center justify-center shrink-0 ${style.numBg}`}
-                >
-                  {mIdx + 1}
-                </span>
-                <span className="font-medium text-gray-800 truncate">{memberName}</span>
-              </div>
-              {isEditing && (
+  const handleRemoveMember = async (branchId: string, memberIdx: number) => {
+    if (!tree || !canEdit) return;
+    const nextTree: TeamStructureTree = {
+      ...tree,
+      branches: tree.branches.map(b =>
+        b.id === branchId
+          ? { ...b, members: b.members.filter((_, i) => i !== memberIdx) }
+          : b
+      ),
+    };
+    await persistTree(nextTree);
+  };
+
+  const handlePullTeamToBranch = async (branchId: string, teamId: number) => {
+    if (!tree || !canEdit) return;
+    const matched = teams.find(t => t.id === teamId);
+    if (!matched) return;
+    const nextTree: TeamStructureTree = {
+      ...tree,
+      branches: tree.branches.map(b =>
+        b.id === branchId
+          ? {
+              ...b,
+              teamId,
+              leadLabel: matched.lead?.name || matched.name,
+              title: matched.lead ? matched.name : matched.department?.name || 'Team',
+              members: matched.members
+                .filter(m => m.user.id !== matched.lead?.id)
+                .map(m => m.user.name),
+            }
+          : b
+      ),
+    };
+    await persistTree(nextTree);
+  };
+
+  const renderBranchCard = (
+    branch: TeamStructureBranch,
+    idx: number,
+    total: number,
+    isMobile: boolean
+  ) => {
+    const accent = ACCENT_STYLES[branch.accent || 'indigo'] || ACCENT_STYLES.indigo;
+    const isCollapsed = isMobile && Boolean(collapsedMobile[branch.id]);
+
+    return (
+      <div
+        className={`w-full rounded-xl border ${accent.border} bg-white shadow-sm hover:shadow-md transition-shadow overflow-hidden group`}
+      >
+        <div className={`h-1 w-full ${accent.topBar}`} />
+        <div className={`px-3.5 py-3 ${accent.headerBg}`}>
+          {canEdit && (
+            <div className="flex items-center justify-between gap-1 mb-2 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => removeMemberFromBranch(branch.id, mIdx)}
-                  className="text-red-400 hover:text-red-600 p-0.5 shrink-0"
-                  aria-label={`Remove ${memberName}`}
+                  onClick={() => handleCycleAccent(branch.id)}
+                  className="p-1 rounded bg-white/90 hover:bg-white text-gray-600 border border-gray-200/80"
+                  title="Change card color"
                 >
-                  <X size={13} />
+                  <Palette size={11} />
                 </button>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {isEditing && (
-        <div className="pt-2 mt-2 border-t border-gray-100 space-y-1.5">
-          {employees.length > 0 && (
-            <select
-              value=""
-              onChange={e => {
-                if (e.target.value) {
-                  addMemberToBranch(branch.id, e.target.value);
-                }
-              }}
-              className="w-full px-2 py-1.5 text-[11px] rounded-md border border-gray-200 bg-gray-50 text-gray-700"
-            >
-              <option value="">+ Quick add from employees...</option>
-              {employees.map(emp => (
-                <option key={emp.id} value={emp.name}>
-                  {emp.name} ({emp.designation || emp.role})
-                </option>
-              ))}
-            </select>
+                {teams.length > 0 && (
+                  <select
+                    value={branch.teamId || ''}
+                    onChange={e => {
+                      const val = Number(e.target.value);
+                      if (val) void handlePullTeamToBranch(branch.id, val);
+                    }}
+                    title="Pull members from a team"
+                    className="max-w-[110px] px-1.5 py-0.5 text-[10px] rounded bg-white/90 border border-gray-200/80 text-gray-700"
+                  >
+                    <option value="">Sync team...</option>
+                    {teams.map(t => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => handleMoveBranch(idx, -1)}
+                  className="p-1 rounded bg-white/90 hover:bg-white text-gray-600 border border-gray-200/80 disabled:opacity-30"
+                  title="Move left / up"
+                >
+                  <ArrowLeft size={11} />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === total - 1}
+                  onClick={() => handleMoveBranch(idx, 1)}
+                  className="p-1 rounded bg-white/90 hover:bg-white text-gray-600 border border-gray-200/80 disabled:opacity-30"
+                  title="Move right / down"
+                >
+                  <ArrowRight size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteBranch(branch)}
+                  className="p-1 rounded bg-white/90 hover:bg-red-50 text-red-500 border border-red-200/70"
+                  title="Remove branch"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            </div>
           )}
-          <div className="flex items-center gap-1">
-            <input
-              type="text"
-              value={memberInputs[branch.id] || ''}
-              onChange={e =>
-                setMemberInputs(prev => ({ ...prev, [branch.id]: e.target.value }))
-              }
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addMemberToBranch(branch.id);
+
+          <div className={isMobile ? 'flex items-start justify-between gap-2' : 'text-center space-y-1.5'}>
+            <div className="min-w-0 flex-1 space-y-1">
+              {isFieldActive({ kind: 'branchLead', branchId: branch.id }) ? (
+                <input
+                  autoFocus
+                  type="text"
+                  value={fieldValue}
+                  onChange={e => setFieldValue(e.target.value)}
+                  onBlur={() => void commitInlineEdit()}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') void commitInlineEdit();
+                    if (e.key === 'Escape') setActiveField(null);
+                  }}
+                  className={`w-full px-2 py-1 text-sm font-bold rounded border border-indigo-400 bg-white text-gray-900 focus:outline-none ${
+                    isMobile ? 'text-left' : 'text-center'
+                  }`}
+                />
+              ) : (
+                <div
+                  onClick={() => beginInlineEdit({ kind: 'branchLead', branchId: branch.id }, branch.leadLabel)}
+                  className={`font-bold text-sm text-gray-900 leading-snug inline-flex items-center gap-1 ${
+                    canEdit ? 'cursor-pointer hover:text-indigo-700' : ''
+                  }`}
+                  title={canEdit ? 'Click to edit lead name' : undefined}
+                >
+                  <span className="truncate">{branch.leadLabel}</span>
+                  {canEdit && <Pencil size={11} className="text-gray-400 opacity-0 group-hover:opacity-100 shrink-0" />}
+                </div>
+              )}
+
+              <div>
+                {isFieldActive({ kind: 'branchTitle', branchId: branch.id }) ? (
+                  <input
+                    autoFocus
+                    type="text"
+                    value={fieldValue}
+                    onChange={e => setFieldValue(e.target.value)}
+                    onBlur={() => void commitInlineEdit()}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') void commitInlineEdit();
+                      if (e.key === 'Escape') setActiveField(null);
+                    }}
+                    placeholder="Scope / Department"
+                    className={`w-full px-2 py-0.5 text-xs rounded border border-indigo-400 bg-white text-gray-800 focus:outline-none ${
+                      isMobile ? 'text-left' : 'text-center'
+                    }`}
+                  />
+                ) : (
+                  <span
+                    onClick={() =>
+                      beginInlineEdit({ kind: 'branchTitle', branchId: branch.id }, branch.title || '')
+                    }
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${accent.badge} ${
+                      canEdit ? 'cursor-pointer hover:ring-1 hover:ring-indigo-400' : ''
+                    }`}
+                    title={canEdit ? 'Click to edit department / scope' : undefined}
+                  >
+                    {branch.title || (canEdit ? 'Add scope...' : 'Team')}
+                  </span>
+                )}
+              </div>
+
+              <div className="text-[11px] text-gray-500">
+                {branch.members.length} member{branch.members.length !== 1 ? 's' : ''}
+              </div>
+            </div>
+
+            {isMobile && (
+              <button
+                type="button"
+                onClick={() =>
+                  setCollapsedMobile(prev => ({ ...prev, [branch.id]: !prev[branch.id] }))
                 }
-              }}
-              placeholder="Or type name & Enter..."
-              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-md border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => addMemberToBranch(branch.id)}
-              className="px-2.5 py-1.5 rounded-md bg-[#111111] text-white text-xs font-semibold hover:bg-gray-800 shrink-0"
-            >
-              Add
-            </button>
+                className="p-1.5 rounded-lg bg-white/80 text-gray-500 hover:text-gray-800 shrink-0"
+                aria-label={isCollapsed ? 'Expand members' : 'Collapse members'}
+              >
+                {isCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
+            )}
           </div>
         </div>
-      )}
-    </div>
-  );
+
+        {!isCollapsed && (
+          <div className="p-3 space-y-2 bg-white">
+            {branch.members.length === 0 ? (
+              <p className="text-xs text-gray-400 italic py-1.5 text-center">No members added</p>
+            ) : (
+              <ol className="space-y-1.5">
+                {branch.members.map((memberName, mIdx) => (
+                  <li
+                    key={`${branch.id}-m-${mIdx}`}
+                    className="group/member flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-gray-50/90 hover:bg-gray-100/80 border border-gray-100 text-xs transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span
+                        className={`w-5 h-5 rounded-full text-[10px] font-bold inline-flex items-center justify-center shrink-0 ${accent.numBg}`}
+                      >
+                        {mIdx + 1}
+                      </span>
+                      {isFieldActive({ kind: 'member', branchId: branch.id, memberIdx: mIdx }) ? (
+                        <input
+                          autoFocus
+                          type="text"
+                          value={fieldValue}
+                          onChange={e => setFieldValue(e.target.value)}
+                          onBlur={() => void commitInlineEdit()}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') void commitInlineEdit();
+                            if (e.key === 'Escape') setActiveField(null);
+                          }}
+                          className="w-full px-1.5 py-0.5 text-xs font-medium rounded border border-indigo-400 bg-white focus:outline-none"
+                        />
+                      ) : (
+                        <span
+                          onClick={() =>
+                            beginInlineEdit({ kind: 'member', branchId: branch.id, memberIdx: mIdx }, memberName)
+                          }
+                          className={`font-medium text-gray-800 truncate ${
+                            canEdit ? 'cursor-pointer hover:text-indigo-700' : ''
+                          }`}
+                          title={canEdit ? 'Click to rename' : undefined}
+                        >
+                          {memberName}
+                        </span>
+                      )}
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMember(branch.id, mIdx)}
+                        className="text-gray-400 hover:text-red-600 p-0.5 md:opacity-0 md:group-hover/member:opacity-100 transition-opacity shrink-0"
+                        aria-label={`Remove ${memberName}`}
+                        title="Remove"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {canEdit && (
+              addingMemberBranchId === branch.id ? (
+                <div className="pt-2 border-t border-gray-100 space-y-1.5">
+                  {employees.length > 0 && (
+                    <select
+                      value=""
+                      onChange={e => {
+                        if (e.target.value) {
+                          void handleAddMember(branch.id, e.target.value);
+                        }
+                      }}
+                      className="w-full px-2 py-1.5 text-[11px] rounded-md border border-gray-200 bg-gray-50 text-gray-700"
+                    >
+                      <option value="">Pick employee...</option>
+                      {employees.map(emp => (
+                        <option key={emp.id} value={emp.name}>
+                          {emp.name} ({emp.designation || emp.role})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <div className="flex items-center gap-1">
+                    <input
+                      autoFocus
+                      type="text"
+                      value={newMemberName}
+                      onChange={e => setNewMemberName(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleAddMember(branch.id);
+                        }
+                        if (e.key === 'Escape') {
+                          setAddingMemberBranchId(null);
+                          setNewMemberName('');
+                        }
+                      }}
+                      placeholder="Type name & Enter"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-md border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleAddMember(branch.id)}
+                      className="px-2.5 py-1.5 rounded-md bg-[#111111] text-white text-xs font-semibold hover:bg-gray-800 shrink-0"
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingMemberBranchId(null);
+                        setNewMemberName('');
+                      }}
+                      className="p-1.5 text-gray-400 hover:text-gray-600"
+                      aria-label="Close"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingMemberBranchId(branch.id);
+                    setNewMemberName('');
+                  }}
+                  className="w-full py-1.5 rounded-lg border border-dashed border-gray-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-gray-500 hover:text-indigo-700 text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors"
+                >
+                  <Plus size={13} /> Add member
+                </button>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (loading) {
     return (
@@ -485,206 +677,159 @@ export default function TeamHierarchyTree({
     );
   }
 
-  if (!activeTree) return null;
+  if (!tree) return null;
 
   return (
-    <div className="card p-4 sm:p-6 space-y-5">
-      {/* Top Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="card p-4 sm:p-6 space-y-5 bg-gradient-to-b from-white to-slate-50/50">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
-          <h2 className="text-base sm:text-lg font-bold text-gray-900 flex items-center gap-2">
+          <h2 className="text-base sm:text-lg font-bold text-gray-900 flex flex-wrap items-center gap-2">
             <GitFork size={18} className="text-indigo-600 shrink-0" />
-            <span>Team Structure Tree</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                isCustom ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-600'
-              }`}
-            >
-              {isCustom ? 'Custom Tree' : 'Auto from Teams'}
-            </span>
+            <span>Team Structure</span>
+            {saveState === 'saving' && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                Saving...
+              </span>
+            )}
+            {saveState === 'saved' && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold inline-flex items-center gap-1">
+                <Check size={10} /> Saved
+              </span>
+            )}
           </h2>
           <p className="text-xs text-gray-500 mt-0.5">
             {canEdit
-              ? 'Visual reporting hierarchy — Admins and Super Admins can edit heads, branches, and members.'
-              : 'Visual organization & reporting hierarchy across all teams.'}
+              ? 'Click any name, role, or card directly on the tree to edit — changes save automatically.'
+              : 'Organization reporting hierarchy across all teams.'}
           </p>
         </div>
 
         {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
-            {!isEditing ? (
-              <>
-                {isCustom && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={handleSyncFromDb}
-                    className="h-9 px-3 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <RefreshCw size={13} /> Sync Live Teams
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={startEditing}
-                  className="h-9 px-3.5 rounded-lg bg-[#111111] text-white hover:bg-gray-800 text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Edit3 size={13} /> Edit Tree
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={addBranch}
-                  className="h-9 px-3 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold inline-flex items-center gap-1"
-                >
-                  <Plus size={14} /> Add Branch
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleSyncFromDb}
-                  className="h-9 px-3 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-xs font-semibold inline-flex items-center gap-1"
-                >
-                  <RefreshCw size={13} /> Sync DB
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={cancelEditing}
-                  className="h-9 px-3 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-xs font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleSave}
-                  className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  <Save size={13} /> {saving ? 'Saving...' : 'Save Tree'}
-                </button>
-              </>
+            {isCustom && (
+              <button
+                type="button"
+                onClick={handleSyncFromDb}
+                className="h-8 px-2.5 rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-50 text-xs font-medium inline-flex items-center gap-1"
+                title="Reset custom tree to sync with database teams"
+              >
+                <RefreshCw size={12} /> Sync Teams
+              </button>
             )}
+            <button
+              type="button"
+              onClick={handleAddBranch}
+              className="h-8 px-3 rounded-lg border border-gray-200 bg-white text-gray-800 hover:bg-gray-100 text-xs font-semibold inline-flex items-center gap-1 shadow-xs"
+            >
+              <Plus size={13} /> Add Branch
+            </button>
           </div>
         )}
       </div>
 
-      {statusMsg && (
-        <div
-          className={`px-3.5 py-2.5 rounded-lg text-xs font-medium flex items-center justify-between gap-2 ${
-            statusMsg.type === 'success'
-              ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border border-red-200 text-red-800'
-          }`}
-        >
-          <span className="inline-flex items-center gap-1.5">
-            {statusMsg.type === 'success' && <Check size={14} />}
-            {statusMsg.text}
-          </span>
-          <button type="button" onClick={() => setStatusMsg(null)} className="opacity-60 hover:opacity-100">
-            <X size={14} />
+      {errorMsg && (
+        <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => setErrorMsg(null)}>
+            <X size={13} />
           </button>
         </div>
       )}
 
       {/* DESKTOP ORG CHART TREE (md+) */}
       <div className="hidden md:block overflow-x-auto pb-2">
-        <div className="min-w-[680px] flex flex-col items-center">
-          {/* Root Node */}
-          <div className="bg-[#111111] text-white rounded-xl px-5 py-3.5 shadow-md border border-gray-800 min-w-[240px] max-w-xs text-center">
-            {isEditing ? (
-              <div className="space-y-2 text-left">
-                <p className="text-[10px] uppercase tracking-wider text-yellow-400 font-semibold flex items-center gap-1">
-                  <Crown size={11} /> Top / Root Lead
-                </p>
+        <div className="min-w-[700px] flex flex-col items-center">
+          {/* Top Root Card */}
+          <div className="group/root relative bg-gradient-to-b from-[#1a1a1f] to-[#111114] text-white rounded-2xl px-7 py-4 shadow-lg border border-gray-800 min-w-[250px] max-w-xs text-center">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-yellow-400/15 text-yellow-300 text-[10px] font-semibold tracking-wide mb-1.5">
+              <Crown size={11} />
+              {isFieldActive({ kind: 'rootTitle' }) ? (
                 <input
+                  autoFocus
                   type="text"
-                  value={activeTree.rootName}
-                  onChange={e =>
-                    setDraft(prev => (prev ? { ...prev, rootName: e.target.value } : prev))
-                  }
-                  placeholder="Head Name (e.g. Indrajit)"
-                  className="w-full px-2.5 py-1.5 rounded-md bg-white text-gray-900 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                  value={fieldValue}
+                  onChange={e => setFieldValue(e.target.value)}
+                  onBlur={() => void commitInlineEdit()}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') void commitInlineEdit();
+                    if (e.key === 'Escape') setActiveField(null);
+                  }}
+                  className="bg-gray-900 text-yellow-200 px-1.5 py-0.5 rounded border border-yellow-400/60 text-[11px] focus:outline-none text-center"
                 />
+              ) : (
+                <span
+                  onClick={() => beginInlineEdit({ kind: 'rootTitle' }, tree.rootTitle || '')}
+                  className={canEdit ? 'cursor-pointer hover:underline' : ''}
+                  title={canEdit ? 'Click to edit designation/role' : undefined}
+                >
+                  {tree.rootTitle || 'Operations Head'}
+                </span>
+              )}
+            </div>
+
+            <div>
+              {isFieldActive({ kind: 'rootName' }) ? (
                 <input
+                  autoFocus
                   type="text"
-                  value={activeTree.rootTitle}
-                  onChange={e =>
-                    setDraft(prev => (prev ? { ...prev, rootTitle: e.target.value } : prev))
-                  }
-                  placeholder="Role / Title (e.g. Operations Head)"
-                  className="w-full px-2.5 py-1 rounded-md bg-gray-800 text-gray-100 border border-gray-700 text-[11px] focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                  value={fieldValue}
+                  onChange={e => setFieldValue(e.target.value)}
+                  onBlur={() => void commitInlineEdit()}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') void commitInlineEdit();
+                    if (e.key === 'Escape') setActiveField(null);
+                  }}
+                  className="w-full px-2 py-1 rounded bg-white text-gray-900 text-base font-bold text-center focus:outline-none"
                 />
-              </div>
-            ) : (
-              <>
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-yellow-400/15 text-yellow-300 text-[10px] font-semibold mb-1">
-                  <Crown size={11} /> Team Structure Head
+              ) : (
+                <div
+                  onClick={() => beginInlineEdit({ kind: 'rootName' }, tree.rootName)}
+                  className={`text-lg font-bold tracking-tight inline-flex items-center justify-center gap-1.5 ${
+                    canEdit ? 'cursor-pointer hover:text-yellow-300 transition-colors' : ''
+                  }`}
+                  title={canEdit ? 'Click to edit head name' : undefined}
+                >
+                  <span>{tree.rootName}</span>
+                  {canEdit && (
+                    <Pencil size={12} className="text-gray-400 opacity-0 group-hover/root:opacity-100 transition-opacity" />
+                  )}
                 </div>
-                <div className="text-base font-bold tracking-tight">{activeTree.rootName}</div>
-                {activeTree.rootTitle && (
-                  <div className="text-xs text-gray-300 mt-0.5">{activeTree.rootTitle}</div>
-                )}
-              </>
-            )}
+              )}
+            </div>
           </div>
 
-          {activeTree.branches.length > 0 && (
+          {tree.branches.length > 0 && (
             <>
-              {/* Stem down from root */}
-              <div className="w-0.5 h-7 bg-gray-300" />
+              {/* Center stem down from Root */}
+              <div className="w-[2px] h-7 bg-slate-300" />
 
-              {/* Branches row with accurate horizontal & vertical org-chart lines */}
-              <div className="w-full flex items-stretch justify-center">
-                {activeTree.branches.map((branch, idx) => {
-                  const accent = ACCENT_STYLES[branch.accent || 'indigo'] || ACCENT_STYLES.indigo;
+              {/* Seamless connector crossbar + naturally sized branch cards (items-start prevents tall empty boxes) */}
+              <div className="w-full flex items-start justify-center">
+                {tree.branches.map((branch, idx) => {
                   const isFirst = idx === 0;
-                  const isLast = idx === activeTree.branches.length - 1;
-                  const total = activeTree.branches.length;
+                  const isLast = idx === tree.branches.length - 1;
+                  const total = tree.branches.length;
                   return (
                     <div
                       key={branch.id}
-                      className="flex-1 min-w-[210px] max-w-[280px] flex flex-col items-center px-2"
+                      className="flex-1 min-w-[215px] max-w-[270px] flex flex-col items-center"
                     >
-                      {/* Connector bars */}
-                      <div className="relative w-full h-6 flex justify-center">
+                      {/* Full-bleed horizontal & vertical connector lines (no horizontal padding so bars connect seamlessly!) */}
+                      <div className="relative w-full h-7 flex justify-center">
                         {total > 1 && !isFirst && (
-                          <div className="absolute top-0 left-0 w-1/2 border-t-2 border-gray-300" />
+                          <div className="absolute top-0 left-0 w-1/2 h-[2px] bg-slate-300" />
                         )}
                         {total > 1 && !isLast && (
-                          <div className="absolute top-0 right-0 w-1/2 border-t-2 border-gray-300" />
+                          <div className="absolute top-0 right-0 w-1/2 h-[2px] bg-slate-300" />
                         )}
-                        <div className="w-0.5 h-6 bg-gray-300" />
+                        <div className="w-[2px] h-7 bg-slate-300" />
+                        <div className="absolute -bottom-1 w-2 h-2 rounded-full bg-slate-400 ring-2 ring-white" />
                       </div>
 
-                      {/* Branch Card */}
-                      <div
-                        className={`w-full flex-1 flex flex-col rounded-xl border ${accent.border} bg-white shadow-sm overflow-hidden`}
-                      >
-                        <div className={`p-3 ${accent.headerBg}`}>
-                          {isEditing ? (
-                            renderBranchEditorControls(branch, idx, total)
-                          ) : (
-                            <div className="text-center space-y-1">
-                              <div className="font-bold text-sm text-gray-900 leading-snug">
-                                {branch.leadLabel}
-                              </div>
-                              {branch.title && (
-                                <span
-                                  className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${accent.badge}`}
-                                >
-                                  {branch.title}
-                                </span>
-                              )}
-                              <div className="text-[11px] text-gray-500">
-                                {branch.members.length} member{branch.members.length !== 1 ? 's' : ''}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                        {renderBranchMembers(branch, accent)}
+                      {/* Padded card wrapper */}
+                      <div className="w-full px-2 pt-1">
+                        {renderBranchCard(branch, idx, total, false)}
                       </div>
                     </div>
                   );
@@ -698,114 +843,83 @@ export default function TeamHierarchyTree({
       {/* MOBILE VERTICAL INDENTED TREE (< md) */}
       <div className="md:hidden space-y-3">
         {/* Mobile Root Node */}
-        <div className="bg-[#111111] text-white rounded-xl p-4 shadow-sm border border-gray-800">
-          {isEditing ? (
-            <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-wider text-yellow-400 font-semibold flex items-center gap-1">
-                <Crown size={11} /> Top / Root Lead
-              </p>
-              <input
-                type="text"
-                value={activeTree.rootName}
-                onChange={e =>
-                  setDraft(prev => (prev ? { ...prev, rootName: e.target.value } : prev))
-                }
-                placeholder="Head Name (e.g. Indrajit)"
-                className="w-full px-3 py-2 rounded-lg bg-white text-gray-900 text-sm font-bold"
-              />
-              <input
-                type="text"
-                value={activeTree.rootTitle}
-                onChange={e =>
-                  setDraft(prev => (prev ? { ...prev, rootTitle: e.target.value } : prev))
-                }
-                placeholder="Role / Title"
-                className="w-full px-3 py-1.5 rounded-lg bg-gray-800 text-gray-100 border border-gray-700 text-xs"
-              />
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-yellow-300 uppercase tracking-wide">
-                  <Crown size={11} /> Team Structure Head
-                </div>
-                <div className="text-base font-bold mt-0.5">{activeTree.rootName}</div>
-                {activeTree.rootTitle && (
-                  <div className="text-xs text-gray-300">{activeTree.rootTitle}</div>
+        <div className="bg-gradient-to-r from-[#1a1a1f] to-[#111114] text-white rounded-xl p-4 shadow-sm border border-gray-800">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-yellow-300 uppercase tracking-wide">
+                <Crown size={11} />
+                {isFieldActive({ kind: 'rootTitle' }) ? (
+                  <input
+                    autoFocus
+                    type="text"
+                    value={fieldValue}
+                    onChange={e => setFieldValue(e.target.value)}
+                    onBlur={() => void commitInlineEdit()}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') void commitInlineEdit();
+                      if (e.key === 'Escape') setActiveField(null);
+                    }}
+                    className="bg-gray-900 text-yellow-200 px-1.5 py-0.5 rounded border border-yellow-400/60 text-[11px]"
+                  />
+                ) : (
+                  <span
+                    onClick={() => beginInlineEdit({ kind: 'rootTitle' }, tree.rootTitle || '')}
+                    className={canEdit ? 'cursor-pointer underline decoration-dotted' : ''}
+                  >
+                    {tree.rootTitle || 'Operations Head'}
+                  </span>
                 )}
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-white/10 text-[11px] font-semibold">
-                {activeTree.branches.length} Teams
-              </span>
+              {isFieldActive({ kind: 'rootName' }) ? (
+                <input
+                  autoFocus
+                  type="text"
+                  value={fieldValue}
+                  onChange={e => setFieldValue(e.target.value)}
+                  onBlur={() => void commitInlineEdit()}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') void commitInlineEdit();
+                    if (e.key === 'Escape') setActiveField(null);
+                  }}
+                  className="w-full px-2.5 py-1 rounded bg-white text-gray-900 text-sm font-bold"
+                />
+              ) : (
+                <div
+                  onClick={() => beginInlineEdit({ kind: 'rootName' }, tree.rootName)}
+                  className={`text-base font-bold flex items-center gap-1.5 ${
+                    canEdit ? 'cursor-pointer' : ''
+                  }`}
+                >
+                  <span>{tree.rootName}</span>
+                  {canEdit && <Pencil size={12} className="text-gray-400 shrink-0" />}
+                </div>
+              )}
             </div>
-          )}
+            <span className="px-2.5 py-1 rounded-full bg-white/10 text-[11px] font-semibold shrink-0">
+              {tree.branches.length} Teams
+            </span>
+          </div>
         </div>
 
-        {/* Indented Branch Tree */}
-        {activeTree.branches.length > 0 && (
-          <div className="ml-3.5 pl-4 border-l-2 border-gray-300 space-y-3">
-            {activeTree.branches.map((branch, idx) => {
-              const accent = ACCENT_STYLES[branch.accent || 'indigo'] || ACCENT_STYLES.indigo;
-              const isCollapsed = !isEditing && Boolean(collapsedMobile[branch.id]);
-              return (
-                <div key={branch.id} className="relative">
-                  {/* Horizontal connector tick */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute -left-4 top-5 w-4 h-0.5 bg-gray-300"
-                  />
-                  <div className={`rounded-xl border ${accent.border} bg-white shadow-sm overflow-hidden`}>
-                    <div className={`p-3.5 ${accent.headerBg}`}>
-                      {isEditing ? (
-                        renderBranchEditorControls(branch, idx, activeTree.branches.length)
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCollapsedMobile(prev => ({
-                              ...prev,
-                              [branch.id]: !prev[branch.id],
-                            }))
-                          }
-                          className="w-full flex items-center justify-between gap-2 text-left"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold text-sm text-gray-900 truncate">
-                              {branch.leadLabel}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                              {branch.title && (
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${accent.badge}`}
-                                >
-                                  {branch.title}
-                                </span>
-                              )}
-                              <span className="text-[11px] text-gray-500">
-                                {branch.members.length} member{branch.members.length !== 1 ? 's' : ''}
-                              </span>
-                            </div>
-                          </div>
-                          {isCollapsed ? (
-                            <ChevronDown size={16} className="text-gray-500 shrink-0" />
-                          ) : (
-                            <ChevronUp size={16} className="text-gray-500 shrink-0" />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                    {!isCollapsed && renderBranchMembers(branch, accent)}
-                  </div>
-                </div>
-              );
-            })}
+        {/* Vertical Indented Branch List */}
+        {tree.branches.length > 0 && (
+          <div className="ml-3.5 pl-4 border-l-2 border-slate-300 space-y-3">
+            {tree.branches.map((branch, idx) => (
+              <div key={branch.id} className="relative">
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-4 top-6 w-4 h-[2px] bg-slate-300"
+                />
+                {renderBranchCard(branch, idx, tree.branches.length, true)}
+              </div>
+            ))}
           </div>
         )}
       </div>
 
-      {activeTree.branches.length === 0 && (
+      {tree.branches.length === 0 && (
         <div className="py-6 text-center text-xs text-gray-400 border border-dashed border-gray-200 rounded-xl">
-          No branches in the tree yet. {canEdit ? 'Click "Edit Tree" → "Add Branch" to build your structure.' : ''}
+          No team branches yet. {canEdit ? 'Click "Add Branch" above to start building the hierarchy.' : ''}
         </div>
       )}
     </div>

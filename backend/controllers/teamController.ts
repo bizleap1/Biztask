@@ -350,7 +350,7 @@ const buildDefaultTeamStructure = async (organizationId: number) => {
       where: {
         organizationId,
         isActive: true,
-        role: { in: ['Admin', 'SuperAdmin'] },
+        role: 'Admin',
       },
       select: { name: true, role: true, designation: true },
       orderBy: { id: 'asc' },
@@ -358,15 +358,15 @@ const buildDefaultTeamStructure = async (organizationId: number) => {
   ]);
 
   const head =
+    leaders.find((u) => /indrajit/i.test(u.name)) ||
     leaders.find((u) => /general manager|operations|director|head/i.test(u.designation || '')) ||
-    leaders.find((u) => u.role === 'Admin') ||
     leaders[0];
 
   const accents: Array<'indigo' | 'amber' | 'emerald' | 'purple'> = ['indigo', 'amber', 'emerald', 'purple'];
 
   return {
-    rootName: head?.name || 'Organization Head',
-    rootTitle: head?.designation || head?.role || 'Leadership',
+    rootName: head?.name || 'Indrajit Sir',
+    rootTitle: head?.designation || 'General Manager',
     branches: teams.map((team, idx) => ({
       id: `team-${team.id}`,
       leadLabel: team.lead?.name || team.name,
