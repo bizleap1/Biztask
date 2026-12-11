@@ -1,35 +1,25 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Mic, MicOff, Loader2, X } from 'lucide-react';
 import { taskService } from '../services/taskService';
 import { userService } from '../services/userService';
-import TaskProgressionWidget from '../components/TaskProgressionWidget';
-import { Mic, MicOff, Loader2 } from 'lucide-react';
 import { aiService } from '../services/aiService';
 import api from '../services/api';
 import { normalizeRole } from '../utils/roles';
 import { toDateTimeLocalInput, toIsoFromDateTimeInput } from '../utils/dateTime';
-
-const DEV_CATEGORIES = [
-  'Website Development', 'Frontend Change', 'Backend API', 'Bug Fix',
-  'UI/UX Update', 'Deployment', 'Database Work', 'Client Website Update',
-  'Performance Optimization', 'Technical SEO Fix', 'GitHub/Code Review', 'Other'
-];
-
-const MEDIA_CATEGORIES = [
-  'Instagram Post', 'Instagram Reel', 'LinkedIn Post', 'Video Editing',
-  'Content Calendar', 'Caption Writing', 'SEO On-page', 'SEO Off-page',
-  'Keyword Research', 'Meta Ads Campaign', 'Campaign Report', 'Creative Design',
-  'Client Social Media Report', 'Other'
-];
+import NotionTasksWorkspace from '../components/NotionTasksWorkspace';
+import { DEV_CATEGORIES, MEDIA_CATEGORIES } from '../utils/taskCategories';
 
 export default function AssignTask() {
-  const navigate = useNavigate();
+  const [tasks, setTasks] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
   const [projects, setProjects] = useState<Array<{ id: number; name: string }>>([]);
-  const [loading, setLoading] = useState(false);
+  const [loadingTasks, setLoadingTasks] = useState(true);
+
+  // Full Create/Assign Modal
+  const [showDetailedModal, setShowDetailedModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isParsingTask, setIsParsingTask] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
@@ -46,81 +36,91 @@ export default function AssignTask() {
     proofRequired: true,
     proofType: '',
     clientName: '',
-    clientDetails: '',
     driveLink: '',
     socialMediaPlatform: '',
     postType: '',
     githubRepo: '',
-    environment: ''
+    environment: '',
   });
 
-  useEffect(() => {
-    const fetchEmployees = async () => {
-      try {
-        const [empData, deptData, projectResponse] = await Promise.all([
-          userService.getAssignableUsers(),
-          userService.getDepartments(),
-          api.get('/projects').catch(() => ({ data: [] }))
-        ]);
-        setEmployees(Array.isArray(empData) ? empData : []);
-        setDepartments(Array.isArray(deptData) ? deptData : []);
-        setProjects(Array.isArray(projectResponse.data) ? projectResponse.data : []);
-      } catch (err) {
-        console.error('Failed to fetch employees', err);
-      }
-    };
-    fetchEmployees();
+  const refreshTasks = useCallback(async () => {
+    setLoadingTasks(true);
+    try {
+      const data = await taskService.getTasks();
+      setTasks(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Failed to fetch tasks', err);
+    } finally {
+      setLoadingTasks(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshTasks();
+    Promise.all([
+      userService.getAssignableUsers().catch(() => []),
+      userService.getDepartments().catch(() => []),
+      api.get('/projects').then((r) => r.data).catch(() => []),
+    ]).then(([empData, deptData, projectData]) => {
+      setEmployees(Array.isArray(empData) ? empData : []);
+      setDepartments(Array.isArray(deptData) ? deptData : []);
+      setProjects(Array.isArray(projectData) ? projectData : []);
+    });
+  }, [refreshTasks]);
 
   const handleMicClick = async () => {
     if (isRecording) {
       if (mediaRecorder) {
         mediaRecorder.stop();
-        mediaRecorder.stream.getTracks().forEach(track => track.stop());
+        mediaRecorder.stream.getTracks().forEach((track) => track.stop());
         setIsRecording(false);
       }
     } else {
       setError(null);
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ 
+        const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             noiseSuppression: true,
             echoCancellation: true,
             sampleRate: 48000,
             channelCount: 1,
-            autoGainControl: true
-          } 
+            autoGainControl: true,
+          },
         });
         const recorder = new MediaRecorder(stream);
         const audioChunks: BlobPart[] = [];
 
-        recorder.ondataavailable = (e) => {
-          audioChunks.push(e.data);
-        };
-
+        recorder.ondataavailable = (e) => audioChunks.push(e.data);
         recorder.onstop = async () => {
           const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
           setIsParsingTask(true);
           try {
             const parsedData = await aiService.parseTaskFromAudio(audioBlob);
-            setFormData(prev => {
+            setFormData((prev) => {
               let deptId = prev.departmentId;
               if (parsedData.category) {
                 if (DEV_CATEGORIES.includes(parsedData.category)) {
-                  const devDept = departments.find(d => d.name.toLowerCase().includes('dev'));
+                  const devDept = departments.find((d) => d.name.toLowerCase().includes('dev'));
                   if (devDept) deptId = String(devDept.id);
                 } else if (MEDIA_CATEGORIES.includes(parsedData.category)) {
-                  const mediaDept = departments.find(d => d.name.toLowerCase().includes('media') || d.name.toLowerCase().includes('social'));
+                  const mediaDept = departments.find(
+                    (d) =>
+                      d.name.toLowerCase().includes('media') ||
+                      d.name.toLowerCase().includes('social')
+                  );
                   if (mediaDept) deptId = String(mediaDept.id);
                 }
               }
               return {
                 ...prev,
                 ...parsedData,
-                deadline: parsedData.deadline ? toDateTimeLocalInput(parsedData.deadline) : prev.deadline,
+                deadline: parsedData.deadline
+                  ? toDateTimeLocalInput(parsedData.deadline)
+                  : prev.deadline,
                 departmentId: deptId || prev.departmentId,
               };
             });
+            setShowDetailedModal(true);
           } catch (err: any) {
             setError(err.response?.data?.message || 'Failed to parse task from voice.');
           } finally {
@@ -141,30 +141,40 @@ export default function AssignTask() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccess(false);
-    setLoading(true);
-
+    setSubmitting(true);
     try {
       await taskService.createTask({
         ...formData,
-        deadline: toIsoFromDateTimeInput(formData.deadline)
+        deadline: toIsoFromDateTimeInput(formData.deadline),
       });
-      setSuccess(true);
+      setShowDetailedModal(false);
       setFormData({
-        title: '', description: '', departmentId: '', projectId: '', category: '',
-        assignedToId: '', priority: 'Medium', deadline: '', proofRequired: true, proofType: '',
-        clientName: '', clientDetails: '', driveLink: '', socialMediaPlatform: '', postType: '', githubRepo: '', environment: ''
+        title: '',
+        description: '',
+        departmentId: '',
+        projectId: '',
+        category: '',
+        assignedToId: '',
+        priority: 'Medium',
+        deadline: '',
+        proofRequired: true,
+        proofType: '',
+        clientName: '',
+        driveLink: '',
+        socialMediaPlatform: '',
+        postType: '',
+        githubRepo: '',
+        environment: '',
       });
-      // Optionally navigate to my-tasks after a short delay
-      setTimeout(() => navigate('/my-tasks'), 2000);
+      await refreshTasks();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to create task. Please ensure all fields are correct.');
+      setError(err.response?.data?.message || 'Failed to assign task.');
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const selectedDepartment = departments.find(d => String(d.id) === String(formData.departmentId));
+  const selectedDepartment = departments.find((d) => String(d.id) === String(formData.departmentId));
   const selectedDeptName = (selectedDepartment?.name || '').toLowerCase();
   const isDevDept = selectedDeptName.includes('dev') || selectedDeptName.includes('tech') || selectedDeptName.includes('eng');
   const isMediaDept = selectedDeptName.includes('media') || selectedDeptName.includes('social') || selectedDeptName.includes('marketing') || selectedDeptName.includes('content');
@@ -174,12 +184,15 @@ export default function AssignTask() {
     ? DEV_CATEGORIES
     : isMediaDept
     ? MEDIA_CATEGORIES
-    : [...DEV_CATEGORIES, ...MEDIA_CATEGORIES.filter(c => c !== 'Other')];
+    : [...DEV_CATEGORIES, ...MEDIA_CATEGORIES.filter((c) => c !== 'Other')];
+
   const currentUserRole = normalizeRole(JSON.parse(sessionStorage.getItem('user') || '{}').role || '');
   const isEmployeeAssigner = currentUserRole === 'Employee' || currentUserRole === 'SocialMediaManager';
-  const availableEmployees = employees.filter(emp => {
+  const isProjectManager = currentUserRole === 'ProjectManager';
+
+  const availableEmployees = employees.filter((emp) => {
     if (!emp.isActive) return false;
-    if (formData.departmentId && emp.departmentId && emp.departmentId !== Number(formData.departmentId)) {
+    if (formData.departmentId && emp.departmentId && Number(emp.departmentId) !== Number(formData.departmentId)) {
       return false;
     }
     if (isEmployeeAssigner) {
@@ -188,212 +201,323 @@ export default function AssignTask() {
     }
     return true;
   });
-  const isProjectManager = currentUserRole === 'ProjectManager';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Assign a Task</h1>
-          <p className="text-gray-500 text-sm mt-1">Create and assign a new task to a team member.</p>
-        </div>
-        <button
-          onClick={handleMicClick}
-          disabled={isParsingTask}
-          className={`w-full sm:w-auto justify-center flex items-center gap-2 px-4 py-2 rounded-full font-medium text-sm transition-all shadow-sm ${isRecording ? 'bg-red-50 text-red-600 border border-red-200 animate-pulse' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'}`}
-        >
-          {isParsingTask ? (
-            <><Loader2 className="w-5 h-5 animate-spin" /> Parsing...</>
-          ) : isRecording ? (
-            <><MicOff className="w-5 h-5" /> Stop Recording</>
-          ) : (
-            <><Mic className="w-5 h-5" /> Speak Task</>
-          )}
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 text-red-700 rounded-lg border border-red-100">
-            {error}
-          </div>
-        )}
-        {success && (
-          <div className="mb-6 p-4 bg-green-50 text-green-700 rounded-lg border border-green-100">
-            Task assigned successfully! Redirecting...
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="space-y-4">
-            {isProjectManager && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Assigned Project *</label>
-                <select
-                  required
-                  value={formData.projectId}
-                  onChange={e => setFormData({ ...formData, projectId: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-white"
-                >
-                  <option value="">Select an assigned project...</option>
-                  {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-                </select>
-              </div>
+    <div>
+      <NotionTasksWorkspace
+        title="Task Assignment Board"
+        subtitle="Create, assign, and manage team tasks directly from the Notion-style grid or board."
+        tasks={tasks}
+        employees={employees}
+        departments={departments}
+        projects={projects}
+        loading={loadingTasks}
+        allowCreate
+        allowBulkDelete={false}
+        defaultView="grouped"
+        onRefresh={refreshTasks}
+        onOpenFullCreateModal={(prefill) => {
+          setError(null);
+          setFormData((prev) => ({
+            ...prev,
+            departmentId: prefill?.departmentId || '',
+            projectId: prefill?.projectId || '',
+            category: '',
+            assignedToId: '',
+          }));
+          setShowDetailedModal(true);
+        }}
+        headerActions={
+          <button
+            type="button"
+            onClick={handleMicClick}
+            disabled={isParsingTask}
+            className={`h-9 sm:h-10 px-3 rounded-lg font-medium text-xs sm:text-sm inline-flex items-center gap-1.5 border transition ${
+              isRecording
+                ? 'bg-red-50 text-red-600 border-red-200 animate-pulse'
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+            }`}
+          >
+            {isParsingTask ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" /> Parsing...
+              </>
+            ) : isRecording ? (
+              <>
+                <MicOff className="w-4 h-4" /> Stop
+              </>
+            ) : (
+              <>
+                <Mic className="w-4 h-4" /> Speak Task
+              </>
             )}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
-              <input required type="text" placeholder="E.g., Update homepage banner" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Description *</label>
-              <textarea required placeholder="Detailed description of the task..." value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all min-h-[120px] resize-y" />
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          </button>
+        }
+      />
+
+      {/* Detailed / Voice AI Task Assignment Modal */}
+      {showDetailedModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Department *</label>
-                <select required value={formData.departmentId} onChange={e => setFormData({...formData, departmentId: e.target.value, category: '', assignedToId: ''})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white">
-                  <option value="">Select Department...</option>
-                  {departments.map(dept => (
-                    <option key={dept.id} value={String(dept.id)}>{dept.name}</option>
-                  ))}
-                </select>
+                <h2 className="text-lg font-bold text-gray-900">Assign Task (Full Details)</h2>
+                <p className="text-xs text-gray-500 mt-0.5">Add links, proof requirements, and client context.</p>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
-                <select required disabled={!formData.departmentId} value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white disabled:bg-gray-50 disabled:text-gray-400">
-                  <option value="">Select Category...</option>
-                  {availableCategories.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowDetailedModal(false)}
+                className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500"
+              >
+                <X size={18} />
+              </button>
             </div>
 
-            {/* Dynamic Fields Based on Department */}
-            {formData.departmentId && (
-              <div className="p-4 bg-gray-50 border border-gray-100 rounded-lg space-y-4">
-                <h4 className="text-sm font-bold text-gray-900 border-b border-gray-200 pb-2 mb-3">
-                  {isDevDept ? 'Development Details' : isMediaDept ? 'Media Details' : 'Project Details'}
-                </h4>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Client/Project Name</label>
-                    <input type="text" value={formData.clientName} onChange={e => setFormData({...formData, clientName: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" placeholder="e.g. Acme Corp" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Drive Link (Assets)</label>
-                    <input type="url" value={formData.driveLink} onChange={e => setFormData({...formData, driveLink: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" placeholder="https://drive.google.com/..." />
-                  </div>
+            <form id="assign-detailed-form" onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-4">
+              {error && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {error}
                 </div>
+              )}
 
-                {/* Media Specific */}
-                {isMediaDept && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {isProjectManager && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Assigned Project *</label>
+                  <select
+                    required
+                    value={formData.projectId}
+                    onChange={(e) => setFormData({ ...formData, projectId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">Select project...</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Task Title *</label>
+                <input
+                  required
+                  type="text"
+                  placeholder="E.g., Update homepage banner"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Description *</label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Detailed description of the task..."
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Department *</label>
+                  <select
+                    required
+                    value={formData.departmentId}
+                    onChange={(e) =>
+                      setFormData({ ...formData, departmentId: e.target.value, category: '', assignedToId: '' })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">Select Department...</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={String(d.id)}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Category *</label>
+                  <select
+                    required
+                    disabled={!formData.departmentId}
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white disabled:bg-gray-50"
+                  >
+                    <option value="">Select Category...</option>
+                    {availableCategories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Assign To *</label>
+                  <select
+                    required
+                    disabled={!formData.departmentId}
+                    value={formData.assignedToId}
+                    onChange={(e) => setFormData({ ...formData, assignedToId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white disabled:bg-gray-50"
+                  >
+                    <option value="">Select Team Member...</option>
+                    {availableEmployees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name} ({emp.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Deadline (Date &amp; Time) *</label>
+                  <input
+                    required
+                    type="datetime-local"
+                    value={formData.deadline}
+                    onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Priority</label>
+                  <select
+                    value={formData.priority}
+                    onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Proof Type</label>
+                  <select
+                    value={formData.proofType}
+                    onChange={(e) => setFormData({ ...formData, proofType: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">Any Format</option>
+                    <option value="Image">Image</option>
+                    <option value="PDF">PDF</option>
+                    <option value="Video">Video</option>
+                    <option value="Screenshot">Screenshot</option>
+                    <option value="GitHub PR">GitHub PR</option>
+                    <option value="Website URL">Website URL</option>
+                    <option value="Social Media Link">Social Media Link</option>
+                  </select>
+                </div>
+              </div>
+
+              {formData.departmentId && (
+                <div className="p-3.5 bg-gray-50 border border-gray-100 rounded-xl space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Social Media Platform</label>
-                      <select value={formData.socialMediaPlatform} onChange={e => setFormData({...formData, socialMediaPlatform: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white">
-                        <option value="">Select Platform...</option>
-                        <option value="Instagram">Instagram</option>
-                        <option value="LinkedIn">LinkedIn</option>
-                        <option value="Facebook">Facebook</option>
-                        <option value="Twitter">Twitter</option>
-                        <option value="TikTok">TikTok</option>
-                      </select>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Client / Project Name</label>
+                      <input
+                        type="text"
+                        value={formData.clientName}
+                        onChange={(e) => setFormData({ ...formData, clientName: e.target.value })}
+                        placeholder="e.g. Acme Corp"
+                        className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                      />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Post Type</label>
-                      <input type="text" value={formData.postType} onChange={e => setFormData({...formData, postType: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" placeholder="e.g. Reel, Carousel, Story" />
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Drive Link (Assets)</label>
+                      <input
+                        type="url"
+                        value={formData.driveLink}
+                        onChange={(e) => setFormData({ ...formData, driveLink: e.target.value })}
+                        placeholder="https://drive.google.com/..."
+                        className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                      />
                     </div>
                   </div>
-                )}
-
-                {/* Dev Specific */}
-                {isDevDept && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">GitHub Repository</label>
-                      <input type="text" value={formData.githubRepo} onChange={e => setFormData({...formData, githubRepo: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" placeholder="e.g. bizleap1/Biztask" />
+                  {isMediaDept && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        placeholder="Social Platform (Instagram, LinkedIn...)"
+                        value={formData.socialMediaPlatform}
+                        onChange={(e) => setFormData({ ...formData, socialMediaPlatform: e.target.value })}
+                        className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Post Type (Reel, Carousel...)"
+                        value={formData.postType}
+                        onChange={(e) => setFormData({ ...formData, postType: e.target.value })}
+                        className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                      />
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Environment</label>
-                      <select value={formData.environment} onChange={e => setFormData({...formData, environment: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white">
-                        <option value="">Select Environment...</option>
-                        <option value="Local">Local</option>
-                        <option value="Development">Development</option>
-                        <option value="Staging">Staging</option>
-                        <option value="Production">Production</option>
-                      </select>
+                  )}
+                  {isDevDept && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        placeholder="GitHub Repo"
+                        value={formData.githubRepo}
+                        onChange={(e) => setFormData({ ...formData, githubRepo: e.target.value })}
+                        className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Environment (Production, Staging...)"
+                        value={formData.environment}
+                        onChange={(e) => setFormData({ ...formData, environment: e.target.value })}
+                        className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                      />
                     </div>
-                  </div>
-                )}
-              </div>
-            )}
+                  )}
+                </div>
+              )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Assign To *</label>
-                <select required disabled={!formData.departmentId} value={formData.assignedToId} onChange={e => setFormData({...formData, assignedToId: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white disabled:bg-gray-50 disabled:text-gray-400">
-                  <option value="">Select Team Member...</option>
-                  {availableEmployees.map(emp => <option key={emp.id} value={emp.id}>{emp.name} ({emp.role})</option>)}
-                </select>
-                {formData.departmentId && availableEmployees.length === 0 && (
-                  <p className="mt-1 text-xs text-amber-600">No active team members found for this department.</p>
-                )}
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Deadline (Date & Time) *</label>
-                <input required type="datetime-local" value={formData.deadline} onChange={e => setFormData({...formData, deadline: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all" />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
-                <select value={formData.priority} onChange={e => setFormData({...formData, priority: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white">
-                  <option value="Low">Low</option>
-                  <option value="Medium">Medium</option>
-                  <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Proof Type (Optional)</label>
-                <select value={formData.proofType} onChange={e => setFormData({...formData, proofType: e.target.value})} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--color-brand-black)] focus:border-transparent outline-none transition-all bg-white">
-                  <option value="">Any Format</option>
-                  <option value="Image">Image</option>
-                  <option value="PDF">PDF</option>
-                  <option value="Video">Video</option>
-                  <option value="Screenshot">Screenshot</option>
-                  <option value="GitHub PR">GitHub PR</option>
-                  <option value="Website URL">Website URL</option>
-                  <option value="Social Media Link">Social Media Link</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer">
-                <input type="checkbox" checked={formData.proofRequired} onChange={e => setFormData({...formData, proofRequired: e.target.checked})} className="w-5 h-5 rounded text-[var(--color-brand-black)] focus:ring-[var(--color-brand-black)]" />
-                <span className="text-sm font-medium text-gray-700">Require proof submission for completion</span>
+              <label className="flex items-center gap-2 text-xs sm:text-sm font-medium text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={formData.proofRequired}
+                  onChange={(e) => setFormData({ ...formData, proofRequired: e.target.checked })}
+                  className="rounded"
+                />
+                Require proof submission for completion
               </label>
+            </form>
+
+            <div className="px-6 py-3.5 border-t border-gray-100 bg-gray-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDetailedModal(false)}
+                className="px-4 py-2 rounded-lg border border-gray-300 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="assign-detailed-form"
+                disabled={submitting}
+                className="px-5 py-2 rounded-lg bg-[#111111] hover:bg-gray-800 text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
+              >
+                {submitting ? 'Assigning...' : 'Assign Task'}
+              </button>
             </div>
           </div>
-
-          <div className="pt-6 border-t border-gray-100">
-            <button type="submit" disabled={loading} className="w-full sm:w-auto px-8 py-3 bg-[var(--color-brand-black)] hover:bg-[var(--color-brand-matte)] text-white font-medium rounded-full shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed">
-              {loading ? 'Assigning Task...' : 'Assign Task'}
-            </button>
-          </div>
-        </form>
         </div>
-        </div>
-        <div className="lg:col-span-1 h-full">
-          <TaskProgressionWidget />
-        </div>
-      </div>
+      )}
     </div>
   );
 }
