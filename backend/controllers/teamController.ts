@@ -314,3 +314,145 @@ export const deleteTeam = async (req: AuthRequest, res: Response) => {
     res.status(500).json({ message: 'Server error' });
   }
 };
+
+const structureBranchSchema = z.object({
+  id: z.string().min(1).max(64),
+  leadLabel: z.string().trim().min(1, 'Branch lead/name is required').max(100),
+  title: z.string().trim().max(100).optional().default(''),
+  teamId: z.number().int().positive().optional().nullable(),
+  accent: z.enum(['indigo', 'amber', 'emerald', 'purple', 'slate']).optional().default('indigo'),
+  members: z.array(z.string().trim().min(1).max(80)).max(60).default([]),
+});
+
+const teamStructureSchema = z.object({
+  rootName: z.string().trim().min(1, 'Root name is required').max(100),
+  rootTitle: z.string().trim().max(100).optional().default(''),
+  branches: z.array(structureBranchSchema).max(20),
+});
+
+const getStructureSettingKey = (organizationId: number) => `team_structure_org_${organizationId}`;
+
+const buildDefaultTeamStructure = async (organizationId: number) => {
+  const [teams, leaders] = await Promise.all([
+    prisma.team.findMany({
+      where: { isActive: true, organizationId },
+      include: {
+        department: { select: { name: true } },
+        lead: { select: { id: true, name: true } },
+        members: {
+          include: { user: { select: { id: true, name: true, isActive: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.user.findMany({
+      where: {
+        organizationId,
+        isActive: true,
+        role: { in: ['Admin', 'SuperAdmin'] },
+      },
+      select: { name: true, role: true, designation: true },
+      orderBy: { id: 'asc' },
+    }),
+  ]);
+
+  const head =
+    leaders.find((u) => /general manager|operations|director|head/i.test(u.designation || '')) ||
+    leaders.find((u) => u.role === 'Admin') ||
+    leaders[0];
+
+  const accents: Array<'indigo' | 'amber' | 'emerald' | 'purple'> = ['indigo', 'amber', 'emerald', 'purple'];
+
+  return {
+    rootName: head?.name || 'Organization Head',
+    rootTitle: head?.designation || head?.role || 'Leadership',
+    branches: teams.map((team, idx) => ({
+      id: `team-${team.id}`,
+      leadLabel: team.lead?.name || team.name,
+      title: team.lead ? team.name : team.department?.name || 'Team',
+      teamId: team.id,
+      accent: accents[idx % accents.length],
+      members: team.members
+        .filter((m) => m.user?.isActive && m.userId !== team.leadId)
+        .map((m) => m.user.name),
+    })),
+  };
+};
+
+export const getTeamStructure = async (req: AuthRequest, res: Response) => {
+  try {
+    const key = getStructureSettingKey(req.user!.organizationId);
+    const saved = await prisma.setting.findUnique({ where: { key } });
+    if (saved?.value) {
+      try {
+        const parsed = JSON.parse(saved.value);
+        return res.json({ isCustom: true, tree: parsed });
+      } catch {
+        // Fallback to live teams if malformed JSON
+      }
+    }
+    const defaultTree = await buildDefaultTeamStructure(req.user!.organizationId);
+    return res.json({ isCustom: false, tree: defaultTree });
+  } catch (error) {
+    console.error('Get Team Structure Error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const saveTeamStructure = async (req: AuthRequest, res: Response) => {
+  try {
+    const parsed = teamStructureSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid team structure payload' });
+    }
+
+    const payload = {
+      ...parsed.data,
+      updatedAt: new Date().toISOString(),
+      updatedByName: req.user!.name,
+    };
+
+    const key = getStructureSettingKey(req.user!.organizationId);
+    await prisma.setting.upsert({
+      where: { key },
+      update: {
+        value: JSON.stringify(payload),
+        category: 'General',
+        updatedById: req.user!.id,
+      },
+      create: {
+        key,
+        value: JSON.stringify(payload),
+        category: 'General',
+        description: `Editable team hierarchy tree for organization ${req.user!.organizationId}`,
+        updatedById: req.user!.id,
+      },
+    });
+
+    await createActivityLog({
+      userId: req.user!.id,
+      action: 'TEAM_STRUCTURE_UPDATED',
+      entityType: 'Team',
+      description: `Updated team structure tree (${payload.branches.length} branch(es))`,
+      req,
+    });
+
+    res.json({ isCustom: true, tree: payload });
+  } catch (error) {
+    console.error('Save Team Structure Error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const resetTeamStructure = async (req: AuthRequest, res: Response) => {
+  try {
+    const key = getStructureSettingKey(req.user!.organizationId);
+    await prisma.setting.deleteMany({ where: { key } });
+    const defaultTree = await buildDefaultTeamStructure(req.user!.organizationId);
+    res.json({ isCustom: false, tree: defaultTree });
+  } catch (error) {
+    console.error('Reset Team Structure Error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};

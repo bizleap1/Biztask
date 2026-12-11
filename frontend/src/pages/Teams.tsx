@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Users, Plus, Trash2, UserPlus, ChevronDown, ChevronUp, Edit2 } from 'lucide-react';
 import api from '../services/api';
 import { normalizeRole } from '../utils/roles';
+import TeamHierarchyTree from '../components/TeamHierarchyTree';
 
 interface TeamMember {
   user: {
@@ -38,6 +39,7 @@ export default function Teams() {
   const userStr = sessionStorage.getItem('user');
   const user = JSON.parse(userStr || '{}');
   const role = normalizeRole(user.role || '');
+  const canEditStructure = ['SuperAdmin', 'Admin'].includes(role);
   const isAdminOrManager = ['SuperAdmin', 'Admin', 'OperationsManager'].includes(role);
   const canManageMembers = isAdminOrManager || role === 'TeamLead';
 
@@ -186,10 +188,10 @@ export default function Teams() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--color-text-main)]">Teams</h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">Manage team rosters and members</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text-main)]">Teams</h1>
+          <p className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1">Manage reporting structure, team rosters, and members</p>
         </div>
         {isAdminOrManager && (
           <button
@@ -199,6 +201,20 @@ export default function Teams() {
             <Plus size={16} /> Create Team
           </button>
         )}
+      </div>
+
+      {/* Editable Organization / Team Structure Tree */}
+      <TeamHierarchyTree
+        canEdit={canEditStructure}
+        teams={teams}
+        employees={employees}
+      />
+
+      {/* Teams List Header */}
+      <div className="flex items-center justify-between pt-1">
+        <h2 className="text-base sm:text-lg font-bold text-[var(--color-text-main)]">
+          Team Rosters ({teams.length})
+        </h2>
       </div>
 
       {/* Teams List */}
@@ -216,22 +232,22 @@ export default function Teams() {
             <div key={team.id} className="card overflow-hidden">
               {/* Team Header Row */}
               <div
-                className="flex flex-wrap items-center justify-between gap-2 p-4 cursor-pointer hover:bg-gray-50 transition-colors"
+                className="flex items-center justify-between gap-2.5 p-3.5 sm:p-4 cursor-pointer hover:bg-gray-50 transition-colors"
                 onClick={() => setExpandedTeam(expandedTeam === team.id ? null : team.id)}
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-indigo-100 flex items-center justify-center shrink-0">
                     <Users size={18} className="text-indigo-600" />
                   </div>
-                  <div>
-                    <p className="font-semibold text-[var(--color-text-main)]">{team.name}</p>
-                    <p className="text-xs text-[var(--color-text-muted)]">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-sm sm:text-base text-[var(--color-text-main)] truncate">{team.name}</p>
+                    <p className="text-xs text-[var(--color-text-muted)] truncate">
                       {team.department?.name ?? 'No Department'} · {team.members.length} member{team.members.length !== 1 ? 's' : ''}
                       {team.lead ? ` · Lead: ${team.lead.name}` : ''}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 sm:gap-2">
+                <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
                   {canManageMembers && (
                     <button
                       onClick={e => {
