@@ -115,7 +115,10 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#2B303A] text-white flex flex-col justify-center py-8 px-4 sm:px-8 relative overflow-hidden">
+    <div
+      style={{ fontFamily: "'Outfit', Inter, ui-sans-serif, system-ui, sans-serif" }}
+      className="min-h-[100dvh] bg-[#2B303A] text-white flex flex-col justify-center py-8 px-4 sm:px-8 relative overflow-hidden"
+    >
       {/* Sweeping geometric concentric arc backdrop matching dark workspace UI */}
       <svg
         aria-hidden="true"
@@ -158,21 +161,21 @@ export default function Login() {
             />
           </div>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-white tracking-tight leading-[1.15]">
+          <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-light text-white tracking-wide leading-[1.2]">
             Welcome to{' '}
-            <span className="block sm:inline lg:block">BizLeap</span>{' '}
-            <span className="block sm:inline lg:block text-[#FDE047]">workspace</span>
+            <span className="block sm:inline lg:block font-normal">BizLeap</span>{' '}
+            <span className="block sm:inline lg:block text-[#FDE047] font-normal">workspace</span>
           </h1>
 
-          <p className="text-xs sm:text-sm text-gray-300/85 max-w-md mx-auto lg:mx-0">
-            Powered by <span className="text-blue-400 font-medium">BizTask ERP</span> · Teams, attendance, tasks &amp; daily operations.
+          <p className="text-xs sm:text-sm font-light text-gray-300/85 max-w-md mx-auto lg:mx-0">
+            Powered by <span className="text-blue-400 font-normal">BizTask ERP</span> · Teams, attendance, tasks &amp; daily operations.
           </p>
         </div>
 
         {/* Right Login Card Column */}
         <div className="lg:col-span-6 w-full max-w-[440px] mx-auto lg:ml-auto lg:mr-0">
           <div className="bg-[#23272F]/95 backdrop-blur-md border border-white/[0.08] rounded-xl shadow-[0_24px_60px_rgba(0,0,0,0.45)] p-6 sm:p-9">
-            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight mb-6">
+            <h2 className="text-xl sm:text-2xl font-medium text-white tracking-normal mb-6">
               Login
             </h2>
 
