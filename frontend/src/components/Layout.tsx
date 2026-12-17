@@ -137,9 +137,8 @@ export default function Layout() {
       {/* Sidebar */}
       <aside className={`fixed md:static inset-y-0 left-0 z-50 w-64 bg-[var(--color-bg-card)] flex flex-col transition-transform duration-300 ease-in-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
         <div className="h-16 px-6 flex justify-between items-center shrink-0">
-          <Link to="/" className="text-xl font-extrabold flex items-center gap-2 text-[var(--color-text-main)] tracking-tight">
-            <Logo className="w-8 h-8" />
-            BizLeap
+          <Link to="/" className="flex items-center shrink-0" aria-label="BizLeap Home">
+            <Logo className="h-8 w-auto object-contain select-none" />
           </Link>
           <button className="md:hidden text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]" onClick={() => setSidebarOpen(false)}>
             <X size={24} />
