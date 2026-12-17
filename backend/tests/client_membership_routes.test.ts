@@ -49,6 +49,15 @@ describe('Client membership routes', () => {
     expect(res.status).toBe(201);
   });
 
+  it('supports direct portal credential creation (username + password) via memberships endpoint', async () => {
+    const res = await request(buildApp())
+      .post('/api/clients/1/memberships')
+      .set('x-test-role', 'Admin')
+      .send({ username: 'advait.academy', password: 'Password@123', role: 'Owner' });
+
+    expect(res.status).toBe(201);
+  });
+
   it('revokes portal access through the memberships endpoint', async () => {
     const res = await request(buildApp())
       .delete('/api/clients/1/memberships/2')

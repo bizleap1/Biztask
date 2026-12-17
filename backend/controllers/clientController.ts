@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { createActivityLog } from '../utils/activityLogUtils';
@@ -62,7 +63,7 @@ export const getClients = async (req: AuthRequest, res: Response) => {
           projects: { where: { isActive: true }, select: { id: true, name: true, status: true, departmentId: true } },
           memberships: {
             where: { isRevoked: false },
-            include: { user: { select: { id: true, name: true, email: true, role: true } } },
+            include: { user: { select: { id: true, name: true, username: true, email: true, role: true } } },
           },
           _count: { select: { projects: true, tasks: true } },
         },
@@ -173,7 +174,7 @@ export const getClientById = async (req: AuthRequest, res: Response) => {
         },
         memberships: {
           where: { isRevoked: false },
-          include: { user: { select: { id: true, name: true, email: true, role: true } } },
+          include: { user: { select: { id: true, name: true, username: true, email: true, role: true } } },
         },
       },
     });
@@ -472,7 +473,7 @@ export const getClientMemberships = async (req: AuthRequest, res: Response) => {
     const clientId = Number(req.params.id);
     const memberships = await prisma.clientMembership.findMany({
       where: { clientId, client: { organizationId: req.user!.organizationId } },
-      include: { user: { select: { id: true, name: true, email: true, role: true, isActive: true } } },
+      include: { user: { select: { id: true, name: true, username: true, email: true, role: true, isActive: true } } },
       orderBy: { createdAt: 'desc' }
     });
     res.json(memberships);
@@ -485,24 +486,113 @@ export const getClientMemberships = async (req: AuthRequest, res: Response) => {
 export const addClientMembership = async (req: AuthRequest, res: Response) => {
   try {
     const clientId = Number(req.params.id);
-    const userId = Number(req.body.userId);
-    if (!Number.isInteger(clientId) || !Number.isInteger(userId)) {
-      return res.status(400).json({ message: 'Valid client and user IDs are required' });
+    if (!Number.isInteger(clientId)) {
+      return res.status(400).json({ message: 'Valid client ID is required' });
     }
-    const [client, user] = await Promise.all([
-      prisma.client.findFirst({
-        where: { id: clientId, isActive: true, organizationId: req.user!.organizationId }
-      }),
-      prisma.user.findFirst({
-        where: { id: userId, isActive: true, organizationId: req.user!.organizationId }
-      })
-    ]);
+
+    const client = await prisma.client.findFirst({
+      where: { id: clientId, isActive: true, organizationId: req.user!.organizationId }
+    });
     if (!client) return res.status(404).json({ message: 'Client not found' });
+
+    const workspaceRole = req.body.role === 'Owner' ? 'Owner' : 'Member';
+
+    // Mode 1: Direct client portal credentials creation (username + password)
+    if (!req.body.userId && (req.body.username || req.body.password)) {
+      const rawUsername = typeof req.body.username === 'string' ? req.body.username : '';
+      const rawPassword = typeof req.body.password === 'string' ? req.body.password : '';
+      const cleanUsername = rawUsername
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, '.')
+        .replace(/^\.+|\.+$/g, '');
+      if (cleanUsername.length < 3) {
+        return res.status(400).json({ message: 'Username must be at least 3 characters (letters, numbers, ., _, -)' });
+      }
+      if (rawPassword.length < 6) {
+        return res.status(400).json({ message: 'Password must be at least 6 characters' });
+      }
+
+      const cleanEmail = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const cleanName =
+        typeof req.body.name === 'string' && req.body.name.trim()
+          ? req.body.name.trim()
+          : client.name || client.companyName || cleanUsername;
+
+      const existingByUsername = await prisma.user.findFirst({
+        where: { username: { equals: cleanUsername, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (existingByUsername) {
+        return res.status(400).json({ message: 'Username is already taken' });
+      }
+
+      if (cleanEmail) {
+        const existingByEmail = await prisma.user.findFirst({
+          where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+          select: { id: true },
+        });
+        if (existingByEmail) {
+          return res.status(400).json({ message: 'A user with this email already exists' });
+        }
+      }
+
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash(rawPassword, salt);
+
+      const result = await prisma.$transaction(async (tx) => {
+        const newUser = await tx.user.create({
+          data: {
+            name: cleanName,
+            username: cleanUsername,
+            email: cleanEmail || null,
+            password: hashedPassword,
+            role: 'ClientUser',
+            organizationId: req.user!.organizationId,
+            mustChangePassword: false,
+            isActive: true,
+          },
+          select: { id: true, name: true, username: true, email: true, role: true },
+        });
+        const membership = await tx.clientMembership.create({
+          data: {
+            clientId,
+            userId: newUser.id,
+            role: workspaceRole,
+          },
+          include: {
+            user: { select: { id: true, name: true, username: true, email: true, role: true } },
+          },
+        });
+        return membership;
+      });
+
+      invalidateDashboardCache(req.user!.organizationId);
+      await createActivityLog({
+        userId: req.user!.id,
+        action: 'CLIENT_MEMBERSHIP_ADDED',
+        entityType: 'Client',
+        entityId: clientId,
+        description: `Created client portal login (@${cleanUsername}) for ${client.companyName || client.name}`,
+        req,
+      });
+
+      return res.status(201).json(result);
+    }
+
+    // Mode 2: Link an existing user ID
+    const userId = Number(req.body.userId);
+    if (!Number.isInteger(userId)) {
+      return res.status(400).json({ message: 'Valid user ID or username & password are required' });
+    }
+    const user = await prisma.user.findFirst({
+      where: { id: userId, isActive: true, organizationId: req.user!.organizationId }
+    });
     if (!user) return res.status(404).json({ message: 'Active user not found' });
     const membership = await prisma.clientMembership.upsert({
       where: { clientId_userId: { clientId, userId } },
-      update: { isRevoked: false, revokedAt: null, role: req.body.role === 'Owner' ? 'Owner' : 'Member' },
-      create: { clientId, userId, role: req.body.role === 'Owner' ? 'Owner' : 'Member' }
+      update: { isRevoked: false, revokedAt: null, role: workspaceRole },
+      create: { clientId, userId, role: workspaceRole }
     });
     await createActivityLog({
       userId: req.user!.id,

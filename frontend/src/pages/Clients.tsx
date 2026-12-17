@@ -18,6 +18,9 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
+  Copy,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import api from '../services/api';
 import { taskService } from '../services/taskService';
@@ -45,7 +48,7 @@ interface Project {
 interface ClientMembership {
   id: number;
   role: string;
-  user: { id: number; name: string; email: string; role: string };
+  user: { id: number; name: string; username?: string | null; email?: string | null; role: string };
 }
 
 interface AssignedTeamMember {
@@ -184,7 +187,23 @@ export default function Clients() {
   const [projectForm, setProjectForm] = useState({ name: '', description: '', departmentId: '', status: 'Active' });
 
   const [memberClientId, setMemberClientId] = useState<number | null>(null);
-  const [memberForm, setMemberForm] = useState({ userId: '', role: 'Member' });
+  const [memberForm, setMemberForm] = useState({
+    mode: 'create' as 'create' | 'existing',
+    userId: '',
+    name: '',
+    username: '',
+    email: '',
+    password: '',
+    role: 'Owner',
+  });
+  const [memberError, setMemberError] = useState('');
+  const [memberSaving, setMemberSaving] = useState(false);
+  const [showMemberPassword, setShowMemberPassword] = useState(false);
+  const [createdPortalCreds, setCreatedPortalCreds] = useState<{
+    clientLabel: string;
+    username: string;
+    password: string;
+  } | null>(null);
 
   // Schedule Meeting Modal (Image 4)
   const [showMeetingModal, setShowMeetingModal] = useState(false);
@@ -599,20 +618,94 @@ export default function Clients() {
     }
   };
 
+  const openGrantAccessModal = (client: ClientSummary) => {
+    const rawBase = (client.companyName || client.name || 'client')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '.')
+      .replace(/^\.+|\.+$/g, '')
+      .slice(0, 24);
+    setMemberError('');
+    setShowMemberPassword(false);
+    setMemberForm({
+      mode: 'create',
+      userId: '',
+      name: client.name || client.companyName || '',
+      username: rawBase.length >= 3 ? rawBase : `${rawBase || 'client'}.portal`,
+      email: client.email || client.contacts?.[0]?.email || '',
+      password: '',
+      role: 'Owner',
+    });
+    setMemberClientId(client.id);
+  };
+
+  const generateClientPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#';
+    let pwd = '';
+    for (let i = 0; i < 10; i++) {
+      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setMemberForm((prev) => ({ ...prev, password: pwd }));
+    setShowMemberPassword(true);
+  };
+
   const handleGrantMembership = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!memberClientId || !memberForm.userId) return;
+    if (!memberClientId) return;
+    setMemberError('');
+
+    if (memberForm.mode === 'existing') {
+      if (!memberForm.userId) {
+        setMemberError('Please select a user.');
+        return;
+      }
+    } else {
+      if (!memberForm.username.trim() || memberForm.username.trim().length < 3) {
+        setMemberError('Username must be at least 3 characters.');
+        return;
+      }
+      if (!memberForm.password || memberForm.password.length < 6) {
+        setMemberError('Password must be at least 6 characters.');
+        return;
+      }
+    }
+
+    setMemberSaving(true);
     try {
-      await api.post(`/clients/${memberClientId}/memberships`, {
-        userId: Number(memberForm.userId),
-        role: memberForm.role,
-      });
+      const payload =
+        memberForm.mode === 'existing'
+          ? { userId: Number(memberForm.userId), role: memberForm.role }
+          : {
+              username: memberForm.username.trim(),
+              password: memberForm.password,
+              name: memberForm.name.trim() || undefined,
+              email: memberForm.email.trim() || undefined,
+              role: memberForm.role,
+            };
+
+      const { data } = await api.post(`/clients/${memberClientId}/memberships`, payload);
+      if (memberForm.mode === 'create') {
+        const targetClient = selectedClient || clients.find((c) => c.id === memberClientId);
+        setCreatedPortalCreds({
+          clientLabel: targetClient?.companyName || targetClient?.name || 'Client',
+          username: data?.user?.username || memberForm.username.trim().toLowerCase(),
+          password: memberForm.password,
+        });
+      }
       setMemberClientId(null);
-      setMemberForm({ userId: '', role: 'Member' });
+      setBannerMessage({
+        type: 'success',
+        text:
+          memberForm.mode === 'create'
+            ? `Created Client Portal login (@${data?.user?.username || memberForm.username.trim()}).`
+            : 'Portal access granted to existing user.',
+      });
       if (selectedClient) await loadClientDetail(selectedClient.id, true);
       await fetchData();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to grant portal access');
+      setMemberError(err.response?.data?.message || 'Failed to grant portal access');
+    } finally {
+      setMemberSaving(false);
     }
   };
 
@@ -670,6 +763,40 @@ export default function Clients() {
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {createdPortalCreds && (
+        <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold text-purple-900">
+              Client Portal Credentials Ready — {createdPortalCreds.clientLabel}
+            </p>
+            <p className="text-xs text-purple-800 font-mono">
+              Username: <strong>{createdPortalCreds.username}</strong> &nbsp;|&nbsp; Password:{' '}
+              <strong>{createdPortalCreds.password}</strong>
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const text = `BizLeap Client Portal Login (${createdPortalCreds.clientLabel})\nUsername: ${createdPortalCreds.username}\nPassword: ${createdPortalCreds.password}`;
+                void navigator.clipboard?.writeText(text);
+                setBannerMessage({ type: 'success', text: 'Client portal credentials copied to clipboard.' });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-700 hover:bg-purple-800 text-white text-xs font-semibold"
+            >
+              <Copy size={12} /> Copy
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatedPortalCreds(null)}
+              className="text-xs text-purple-700 hover:underline px-2"
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
 
@@ -1153,7 +1280,7 @@ export default function Clients() {
                       {canManageClients && (
                         <button
                           type="button"
-                          onClick={() => setMemberClientId(selectedClient.id)}
+                          onClick={() => openGrantAccessModal(selectedClient)}
                           className="text-[11px] font-semibold text-purple-600 hover:underline"
                         >
                           + Grant access
@@ -1168,7 +1295,11 @@ export default function Clients() {
                           <div key={m.id} className="flex items-center justify-between gap-2 text-xs bg-purple-50/50 border border-purple-100 rounded-lg px-2.5 py-1.5">
                             <div className="min-w-0">
                               <p className="font-medium text-gray-900 truncate">{m.user.name}</p>
-                              <p className="text-[10px] text-gray-500 truncate">{m.user.email}</p>
+                              <p className="text-[10px] text-gray-500 truncate">
+                                {m.user.username ? `@${m.user.username}` : ''}
+                                {m.user.username && m.user.email ? ' · ' : ''}
+                                {m.user.email || ''}
+                              </p>
                             </div>
                             {canManageClients && (
                               <button
@@ -1961,30 +2092,166 @@ export default function Clients() {
         </div>
       )}
 
-      {/* MODAL: Grant Portal Access */}
+      {/* MODAL: Grant Client Portal Access */}
       {memberClientId && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
-            <h2 className="text-lg font-bold mb-1">Grant Client Portal Access</h2>
-            <p className="text-xs text-gray-500 mb-4">Select the client login user who can view this brand&apos;s workspace.</p>
-            <form onSubmit={handleGrantMembership} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">User *</label>
-                <select required value={memberForm.userId} onChange={(e) => setMemberForm({ ...memberForm, userId: e.target.value })} className="input-field text-sm">
-                  <option value="">Select user...</option>
-                  {portalUsers.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.role})</option>)}
-                </select>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">Grant Client Portal Access</h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Create direct client portal credentials (username &amp; password) or link an existing login.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 rounded-xl border border-gray-200 bg-gray-50 p-1 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMemberError('');
+                  setMemberForm((prev) => ({ ...prev, mode: 'create' }));
+                }}
+                className={`py-1.5 px-3 rounded-lg text-xs font-semibold transition ${
+                  memberForm.mode === 'create'
+                    ? 'bg-white text-gray-900 shadow-2xs border border-gray-200/80'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Create Credentials
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMemberError('');
+                  setMemberForm((prev) => ({ ...prev, mode: 'existing' }));
+                }}
+                className={`py-1.5 px-3 rounded-lg text-xs font-semibold transition ${
+                  memberForm.mode === 'existing'
+                    ? 'bg-white text-gray-900 shadow-2xs border border-gray-200/80'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Link Existing User
+              </button>
+            </div>
+
+            {memberError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-lg">
+                {memberError}
               </div>
+            )}
+
+            <form onSubmit={handleGrantMembership} className="space-y-3">
+              {memberForm.mode === 'create' ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Username *</label>
+                    <input
+                      required
+                      value={memberForm.username}
+                      onChange={(e) => setMemberForm({ ...memberForm, username: e.target.value })}
+                      placeholder="e.g. advait.academy"
+                      className="input-field text-sm font-mono"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-medium text-gray-700">Password *</label>
+                      <button
+                        type="button"
+                        onClick={generateClientPassword}
+                        className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        Generate strong password
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        required
+                        type={showMemberPassword ? 'text' : 'password'}
+                        minLength={6}
+                        value={memberForm.password}
+                        onChange={(e) => setMemberForm({ ...memberForm, password: e.target.value })}
+                        placeholder="Min 6 characters"
+                        className="input-field text-sm pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowMemberPassword((prev) => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+                        aria-label={showMemberPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showMemberPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Client Name</label>
+                      <input
+                        value={memberForm.name}
+                        onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })}
+                        placeholder="Contact name"
+                        className="input-field text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Email (optional)</label>
+                      <input
+                        type="email"
+                        value={memberForm.email}
+                        onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })}
+                        placeholder="client@brand.com"
+                        className="input-field text-sm"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">User *</label>
+                  <select
+                    required
+                    value={memberForm.userId}
+                    onChange={(e) => setMemberForm({ ...memberForm, userId: e.target.value })}
+                    className="input-field text-sm"
+                  >
+                    <option value="">Select user...</option>
+                    {portalUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">Workspace Role</label>
-                <select value={memberForm.role} onChange={(e) => setMemberForm({ ...memberForm, role: e.target.value })} className="input-field text-sm">
-                  <option value="Member">Member</option>
+                <select
+                  value={memberForm.role}
+                  onChange={(e) => setMemberForm({ ...memberForm, role: e.target.value })}
+                  className="input-field text-sm"
+                >
                   <option value="Owner">Owner</option>
+                  <option value="Member">Member</option>
                 </select>
               </div>
+
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setMemberClientId(null)} className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-full">Cancel</button>
-                <button type="submit" className="px-5 py-2 text-sm font-semibold rounded-full bg-[#111111] text-white hover:bg-gray-800">Grant Access</button>
+                <button
+                  type="button"
+                  onClick={() => setMemberClientId(null)}
+                  className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-full"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={memberSaving}
+                  className="px-5 py-2 text-sm font-semibold rounded-full bg-[#111111] text-white hover:bg-gray-800 disabled:opacity-50"
+                >
+                  {memberSaving ? 'Saving...' : memberForm.mode === 'create' ? 'Create & Grant Access' : 'Grant Access'}
+                </button>
               </div>
             </form>
           </div>
