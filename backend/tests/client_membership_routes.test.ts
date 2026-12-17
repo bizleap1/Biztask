@@ -25,7 +25,8 @@ vi.mock('../controllers/clientController', () => {
     deleteClientContact: ok,
     getClientMemberships: ok,
     addClientMembership: (_req: any, res: any) => res.status(201).json({ ok: true }),
-    revokeClientMembership: ok
+    revokeClientMembership: ok,
+    startSocialOnboarding: (_req: any, res: any) => res.status(201).json({ ok: true })
   };
 });
 

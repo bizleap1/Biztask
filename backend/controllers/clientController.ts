@@ -2,6 +2,15 @@ import { Response } from 'express';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { createActivityLog } from '../utils/activityLogUtils';
+import { createNotification } from '../utils/notificationUtils';
+import { invalidateDashboardCache } from '../utils/cache';
+import {
+  buildClientTaskWhere,
+  computeClientHealth,
+  deriveServiceTags,
+  doesTaskBelongToClient,
+  summarizeBrandTasks,
+} from '../utils/clientBrandScope';
 import prisma from '../prismaClient';
 
 const createClientSchema = z.object({
@@ -40,21 +49,107 @@ export const getClientOptions = async (req: AuthRequest, res: Response) => {
 
 export const getClients = async (req: AuthRequest, res: Response) => {
   try {
-    const clients = await prisma.client.findMany({
-      where: { isActive: true, organizationId: req.user!.organizationId },
-      include: {
-        accountManager: { select: { id: true, name: true, email: true } },
-        contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] },
-        projects: { where: { isActive: true }, select: { id: true, name: true, status: true } },
-        memberships: {
-          where: { isRevoked: false },
-          include: { user: { select: { id: true, name: true, email: true, role: true } } },
+    const orgId = req.user!.organizationId;
+    const now = new Date();
+    const next7 = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+    const [clients, orgTasks, upcomingMeetings, openInvoices] = await Promise.all([
+      prisma.client.findMany({
+        where: { isActive: true, organizationId: orgId },
+        include: {
+          accountManager: { select: { id: true, name: true, email: true, role: true, designation: true } },
+          contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] },
+          projects: { where: { isActive: true }, select: { id: true, name: true, status: true, departmentId: true } },
+          memberships: {
+            where: { isRevoked: false },
+            include: { user: { select: { id: true, name: true, email: true, role: true } } },
+          },
+          _count: { select: { projects: true, tasks: true } },
         },
-        _count: { select: { projects: true, tasks: true } },
-      },
-      orderBy: { name: 'asc' },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.task.findMany({
+        where: { organizationId: orgId, isDeleted: false },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          priority: true,
+          deadline: true,
+          category: true,
+          clientId: true,
+          clientName: true,
+          project: { select: { id: true, clientId: true } },
+          assignedTo: { select: { id: true, name: true, role: true, designation: true } },
+        },
+      }),
+      prisma.meeting.findMany({
+        where: {
+          isDeleted: false,
+          status: { not: 'Cancelled' },
+          clientId: { not: null },
+          organizer: { organizationId: orgId },
+          startAt: { gte: now },
+        },
+        select: { id: true, clientId: true, title: true, startAt: true, locationLink: true, status: true },
+        orderBy: { startAt: 'asc' },
+      }),
+      prisma.invoice.findMany({
+        where: {
+          client: { organizationId: orgId },
+          status: { in: ['Issued', 'PartiallyPaid', 'Overdue'] },
+        },
+        select: { clientId: true, totalAmount: true, amountPaid: true },
+      }),
+    ]);
+
+    const meetingsByClient = new Map<number, typeof upcomingMeetings>();
+    for (const m of upcomingMeetings) {
+      if (!m.clientId) continue;
+      const list = meetingsByClient.get(m.clientId) || [];
+      list.push(m);
+      meetingsByClient.set(m.clientId, list);
+    }
+
+    const outstandingByClient = new Map<number, number>();
+    for (const inv of openInvoices) {
+      const due = Math.max(0, Number(inv.totalAmount || 0) - Number(inv.amountPaid || 0));
+      outstandingByClient.set(inv.clientId, (outstandingByClient.get(inv.clientId) || 0) + due);
+    }
+
+    const enriched = clients.map((client) => {
+      const brandTasks = orgTasks.filter((t) => doesTaskBelongToClient(t, client));
+      const { assignedTeam, ...taskStats } = summarizeBrandTasks(brandTasks, now);
+      const clientMeetings = meetingsByClient.get(client.id) || [];
+      const nextMeeting = clientMeetings[0] || null;
+      const meetingsNext7Days = clientMeetings.filter((m) => new Date(m.startAt) <= next7).length;
+      const onboardingTask = brandTasks.find(
+        (t) =>
+          t.category === 'Social Media Onboarding' ||
+          t.title.toLowerCase().includes('social media onboarding')
+      );
+
+      return {
+        ...client,
+        serviceTags: deriveServiceTags(client.industry, client.projects),
+        taskStats,
+        healthStatus: computeClientHealth(client.status, taskStats.overdueCount),
+        assignedTeam,
+        nextMeeting,
+        meetingsNext7Days,
+        outstandingAmount: outstandingByClient.get(client.id) || 0,
+        socialOnboarding: onboardingTask
+          ? {
+              taskId: onboardingTask.id,
+              status: onboardingTask.status,
+              deadline: onboardingTask.deadline,
+              assignee: onboardingTask.assignedTo || null,
+            }
+          : null,
+      };
     });
-    res.json(clients);
+
+    res.json(enriched);
   } catch (error) {
     console.error('Get Clients Error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -69,7 +164,7 @@ export const getClientById = async (req: AuthRequest, res: Response) => {
     const client = await prisma.client.findFirst({
       where: { id, isActive: true, organizationId: req.user!.organizationId },
       include: {
-        accountManager: { select: { id: true, name: true, email: true } },
+        accountManager: { select: { id: true, name: true, email: true, role: true, designation: true } },
         contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] },
         projects: {
           where: { isActive: true },
@@ -84,7 +179,89 @@ export const getClientById = async (req: AuthRequest, res: Response) => {
     });
 
     if (!client) return res.status(404).json({ message: 'Client not found' });
-    res.json(client);
+
+    const now = new Date();
+    const [brandTasks, meetings, invoices] = await Promise.all([
+      prisma.task.findMany({
+        where: {
+          organizationId: req.user!.organizationId,
+          ...buildClientTaskWhere([client]),
+        },
+        include: {
+          assignedTo: { select: { id: true, name: true, role: true, designation: true } },
+          assignedBy: { select: { id: true, name: true } },
+          project: { select: { id: true, name: true } },
+          department: { select: { id: true, name: true } },
+        },
+        orderBy: [{ deadline: 'asc' }, { createdAt: 'desc' }],
+      }),
+      prisma.meeting.findMany({
+        where: {
+          clientId: id,
+          isDeleted: false,
+          organizer: { organizationId: req.user!.organizationId },
+        },
+        include: {
+          organizer: { select: { id: true, name: true } },
+          attendees: { include: { user: { select: { id: true, name: true } } } },
+        },
+        orderBy: { startAt: 'asc' },
+      }),
+      prisma.invoice.findMany({
+        where: { clientId: id },
+        select: {
+          id: true,
+          invoiceNumber: true,
+          status: true,
+          totalAmount: true,
+          amountPaid: true,
+          dueDate: true,
+          issueDate: true,
+        },
+        orderBy: { dueDate: 'desc' },
+      }),
+    ]);
+
+    const { assignedTeam, ...taskStats } = summarizeBrandTasks(brandTasks, now);
+    const activeMeetings = meetings.filter((m) => m.status !== 'Cancelled');
+    const nextMeeting = activeMeetings.find((m) => new Date(m.startAt) >= now) || null;
+    const meetingsHeldCount = activeMeetings.filter(
+      (m) => m.status === 'Completed' || new Date(m.startAt) < now
+    ).length;
+
+    const outstandingAmount = invoices
+      .filter((inv) => ['Issued', 'PartiallyPaid', 'Overdue'].includes(inv.status))
+      .reduce((sum, inv) => sum + Math.max(0, Number(inv.totalAmount || 0) - Number(inv.amountPaid || 0)), 0);
+
+    const onboardingTask = brandTasks.find(
+      (t) =>
+        t.category === 'Social Media Onboarding' ||
+        t.title.toLowerCase().includes('social media onboarding')
+    );
+
+    res.json({
+      ...client,
+      serviceTags: deriveServiceTags(client.industry, client.projects),
+      brandTasks,
+      taskStats,
+      healthStatus: computeClientHealth(client.status, taskStats.overdueCount),
+      assignedTeam,
+      meetings,
+      nextMeeting,
+      meetingsHeldCount,
+      invoices,
+      outstandingAmount,
+      socialOnboarding: onboardingTask
+        ? {
+            taskId: onboardingTask.id,
+            title: onboardingTask.title,
+            status: onboardingTask.status,
+            deadline: onboardingTask.deadline,
+            assignee: onboardingTask.assignedTo || null,
+            createdAt: onboardingTask.createdAt,
+          }
+        : null,
+    });
   } catch (error) {
     console.error('Get Client Error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -373,6 +550,102 @@ export const revokeClientMembership = async (req: AuthRequest, res: Response) =>
     res.json({ message: 'Client membership revoked successfully' });
   } catch (error) {
     console.error(error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const startSocialOnboarding = async (req: AuthRequest, res: Response) => {
+  try {
+    const clientId = Number(req.params.id);
+    const smmId = Number(req.body.socialMediaManagerId);
+    const deadlineHours = Number(req.body.deadlineHours || 48);
+    if (!Number.isInteger(clientId) || !Number.isInteger(smmId)) {
+      return res.status(400).json({ message: 'Client ID and Social Media Manager are required' });
+    }
+
+    const [client, smm, departments] = await Promise.all([
+      prisma.client.findFirst({
+        where: { id: clientId, isActive: true, organizationId: req.user!.organizationId },
+        select: { id: true, name: true, companyName: true },
+      }),
+      prisma.user.findFirst({
+        where: { id: smmId, isActive: true, organizationId: req.user!.organizationId },
+        select: { id: true, name: true, departmentId: true },
+      }),
+      prisma.department.findMany({
+        where: { organizationId: req.user!.organizationId },
+        select: { id: true, name: true },
+      }),
+    ]);
+
+    if (!client) return res.status(404).json({ message: 'Client not found' });
+    if (!smm) return res.status(404).json({ message: 'Selected social media manager not found' });
+
+    const mediaDept =
+      departments.find((d) => d.name.toLowerCase().includes('media')) ||
+      departments.find((d) => d.id === smm.departmentId) ||
+      departments[0];
+    if (!mediaDept) {
+      return res.status(400).json({ message: 'No department configured in organization' });
+    }
+
+    const dueAt = req.body.deadline
+      ? new Date(req.body.deadline)
+      : new Date(Date.now() + Math.max(1, deadlineHours) * 60 * 60 * 1000);
+    if (Number.isNaN(dueAt.getTime())) {
+      return res.status(400).json({ message: 'Invalid onboarding deadline' });
+    }
+
+    const brandTitle = client.companyName || client.name;
+    const notes = typeof req.body.notes === 'string' && req.body.notes.trim()
+      ? req.body.notes.trim()
+      : `Complete social media onboarding, credentials setup, and initial content alignment for ${brandTitle}.`;
+
+    const task = await prisma.task.create({
+      data: {
+        title: `Social Media Onboarding — ${brandTitle}`,
+        organizationId: req.user!.organizationId,
+        description: notes,
+        category: 'Social Media Onboarding',
+        priority: 'High',
+        status: 'Pending',
+        deadline: dueAt,
+        proofRequired: true,
+        departmentId: mediaDept.id,
+        assignedToId: smm.id,
+        assignedById: req.user!.id,
+        clientId: client.id,
+        clientName: client.name,
+        clientVisible: true,
+      },
+      include: {
+        assignedTo: { select: { id: true, name: true, role: true, designation: true } },
+      },
+    });
+
+    invalidateDashboardCache(req.user!.organizationId);
+
+    void createNotification({
+      userId: smm.id,
+      title: 'Social Media Onboarding Assigned',
+      message: `You were assigned social media onboarding for ${brandTitle}.`,
+      type: 'task_assigned',
+      entityType: 'Task',
+      entityId: task.id,
+    });
+
+    await createActivityLog({
+      userId: req.user!.id,
+      action: 'SOCIAL_ONBOARDING_STARTED',
+      entityType: 'Client',
+      entityId: client.id,
+      description: `Started social media onboarding for ${brandTitle} with ${smm.name}`,
+      req,
+    });
+
+    res.status(201).json(task);
+  } catch (error) {
+    console.error('Start Social Onboarding Error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };

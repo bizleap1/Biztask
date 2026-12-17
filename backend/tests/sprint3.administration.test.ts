@@ -39,7 +39,8 @@ vi.mock('../controllers/clientController', () => ({
   deleteClientContact: (_req: any, res: any) => res.json({ message: 'Deleted' }),
   getClientMemberships: (_req: any, res: any) => res.json([]),
   addClientMembership: (_req: any, res: any) => res.status(201).json({ id: 1 }),
-  revokeClientMembership: (_req: any, res: any) => res.json({ message: 'Client membership revoked successfully' })
+  revokeClientMembership: (_req: any, res: any) => res.json({ message: 'Client membership revoked successfully' }),
+  startSocialOnboarding: (_req: any, res: any) => res.status(201).json({ id: 1 })
 }));
 
 import userRoutes from '../routes/userRoutes';

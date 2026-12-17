@@ -113,6 +113,23 @@ export const createTask = async (req: AuthRequest, res: Response) => {
     if (parsedClientId) {
       if (!clientRecord) return res.status(400).json({ message: 'Client must belong to your organization.' });
       if (!resolvedClientName) resolvedClientName = clientRecord.name;
+    } else if (typeof resolvedClientName === 'string' && resolvedClientName.trim() && typeof (prisma as any).client?.findFirst === 'function') {
+      const trimmedBrand = resolvedClientName.trim();
+      const matchedClient = await prisma.client.findFirst({
+        where: {
+          organizationId: req.user!.organizationId,
+          isActive: true,
+          OR: [
+            { name: { equals: trimmedBrand, mode: 'insensitive' } },
+            { companyName: { equals: trimmedBrand, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, name: true },
+      });
+      if (matchedClient) {
+        parsedClientId = matchedClient.id;
+        resolvedClientName = matchedClient.name;
+      }
     }
 
     const task = await prisma.task.create({
@@ -138,7 +155,7 @@ export const createTask = async (req: AuthRequest, res: Response) => {
         postType,
         githubRepo,
         environment,
-        clientVisible: typeof clientVisible === 'boolean' ? clientVisible : false,
+        clientVisible: typeof clientVisible === 'boolean' ? clientVisible : Boolean(parsedClientId || parsedProjectId),
       },
     });
 
@@ -381,7 +398,7 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
       }
     }
 
-    const { title, description, category, assignedToId, priority, deadline, proofRequired, proofType, clientName, clientDetails, driveLink, socialMediaPlatform, postType, githubRepo, environment, status, clientVisible } = req.body;
+    const { title, description, category, assignedToId, priority, deadline, proofRequired, proofType, clientId, projectId, clientName, clientDetails, driveLink, socialMediaPlatform, postType, githubRepo, environment, status, clientVisible } = req.body;
 
     if (status !== undefined && status !== existingTask.status && !canManageTask) {
       return res.status(403).json({ message: 'Only SuperAdmin or Manager can change task status directly' });
@@ -423,6 +440,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
         deadline: deadline ? new Date(deadline) : undefined,
         proofRequired,
         proofType,
+        ...(canManageTask && clientId !== undefined ? { clientId: clientId ? Number(clientId) : null } : {}),
+        ...(canManageTask && projectId !== undefined ? { projectId: projectId ? Number(projectId) : null } : {}),
         clientName,
         clientDetails,
         driveLink,

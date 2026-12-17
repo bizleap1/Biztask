@@ -11,6 +11,7 @@ import {
   getClientMemberships,
   addClientMembership,
   revokeClientMembership,
+  startSocialOnboarding,
 } from '../controllers/clientController';
 import { protect } from '../middleware/authMiddleware';
 import { authorizeRoles } from '../middleware/roleMiddleware';
@@ -26,17 +27,18 @@ router.get(
 
 router.route('/')
   .get(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'), getClients as any)
-  .post(protect, authorizeRoles('SuperAdmin', 'Manager'), createClient as any);
+  .post(protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), createClient as any);
 
 router.route('/:id')
   .get(protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'), getClientById as any)
-  .put(protect, authorizeRoles('SuperAdmin', 'Manager'), updateClient as any)
-  .delete(protect, authorizeRoles('SuperAdmin', 'Manager'), deleteClient as any);
+  .put(protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), updateClient as any)
+  .delete(protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), deleteClient as any);
 
-router.post('/:id/contacts', protect, authorizeRoles('SuperAdmin', 'Manager'), addClientContact as any);
-router.delete('/:id/contacts/:contactId', protect, authorizeRoles('SuperAdmin', 'Manager'), deleteClientContact as any);
-router.get('/:id/memberships', protect, authorizeRoles('SuperAdmin', 'Manager'), getClientMemberships as any);
-router.post('/:id/memberships', protect, authorizeRoles('SuperAdmin', 'Manager'), addClientMembership as any);
-router.delete('/:id/memberships/:userId', protect, authorizeRoles('SuperAdmin', 'Manager'), revokeClientMembership as any);
+router.post('/:id/social-onboarding', protect, authorizeRoles('SuperAdmin', 'Admin', 'OperationsManager', 'ProjectManager', 'TeamLead'), startSocialOnboarding as any);
+router.post('/:id/contacts', protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), addClientContact as any);
+router.delete('/:id/contacts/:contactId', protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), deleteClientContact as any);
+router.get('/:id/memberships', protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), getClientMemberships as any);
+router.post('/:id/memberships', protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), addClientMembership as any);
+router.delete('/:id/memberships/:userId', protect, authorizeRoles('SuperAdmin', 'Admin', 'Manager'), revokeClientMembership as any);
 
 export default router;
