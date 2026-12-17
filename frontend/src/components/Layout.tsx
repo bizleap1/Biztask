@@ -264,15 +264,23 @@ export default function Layout() {
         </nav>
 
         <div className="p-4 bg-[var(--color-bg-main)]/30">
-          <div className="flex items-center gap-3 mb-4 px-2">
-            <div className="w-9 h-9 rounded-full bg-[var(--color-brand-black)] flex items-center justify-center text-[var(--color-brand-white)] font-bold shadow-sm">
-              {user.name ? user.name.charAt(0) : 'U'}
-            </div>
-            <div>
-              <p className="text-sm font-medium">{user.name || 'User'}</p>
-              <p className="text-xs text-gray-500">{role.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Role'}</p>
-            </div>
-          </div>
+          {(() => {
+            const displayName =
+              role === 'SuperAdmin' && (!user.name || /^parth\s*admin$/i.test(String(user.name).trim()))
+                ? 'Super Admin'
+                : user.name || 'User';
+            return (
+              <div className="flex items-center gap-3 mb-4 px-2">
+                <div className="w-9 h-9 rounded-full bg-[var(--color-brand-black)] flex items-center justify-center text-[var(--color-brand-white)] font-bold shadow-sm">
+                  {displayName.charAt(0)}
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{displayName}</p>
+                  <p className="text-xs text-gray-500">{role.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Role'}</p>
+                </div>
+              </div>
+            );
+          })()}
           <button 
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-red-600 font-medium text-sm hover:bg-red-50 transition-colors"
